@@ -74,7 +74,7 @@ Only 80 is listening (old nginx). 443 is free until `make https`.
 `.env` keys (names only): `PROD DEBUG CLIENT_SECRET CLIENT_ID`.
 - No `SECRET_KEY` or `COMPOSE_FILE` yet. `scripts/prod/env` adds them and the other prod keys.
 - `CLIENT_ID` is the old name. Settings read `GOOGLE_CLIENT_ID`, so `env` copies `CLIENT_ID` over when `GOOGLE_CLIENT_ID` is missing.
-- `CLIENT_SECRET` isn't used: Google sign-in only verifies ID tokens, which needs no secret. Remove it from `.env`.
+- `CLIENT_SECRET` isn't used: Google sign-in only verifies ID tokens, which needs no secret. **Removed from `.env` (2026-12-01).**
 
 There's no `.dockerenv` in the checkout.
 
@@ -131,7 +131,7 @@ No IPv6 rules (the instance has no IPv6 address). Ports 8004 and 32770 (the old 
 By hand:
 - [ ] Security group (table above): remove 8000 and 4505–4506
 - [ ] Remove the old `docker-compose` v1 so nothing uses it by accident
-- [ ] Remove `CLIENT_SECRET` from `.env`
+- [x] Removed `CLIENT_SECRET` from `.env` (2026-12-01)
 - [ ] Plan the Ubuntu upgrade (20.04 → 22.04/24.04), or a replacement box (deploy plan, Stage 6)
 
 The prod compose file now has `restart: unless-stopped` on db, server and nginx (added 2026-12-01), so the site comes back by itself after a reboot.
