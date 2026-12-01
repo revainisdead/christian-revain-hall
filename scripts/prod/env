@@ -6,7 +6,7 @@
 #
 # Asks for GOOGLE_CLIENT_ID and LETSENCRYPT_EMAIL unless already in .env or given up front, e.g.
 # from your own machine (nothing to paste into the instance's terminal):
-#   scripts/ssh-prod "cd ~/blunderproof && GOOGLE_CLIENT_ID=xxx LETSENCRYPT_EMAIL=you@x.com scripts/prod/env"
+#   scripts/ssh-prod "cd ~/christian-revain-hall && GOOGLE_CLIENT_ID=xxx LETSENCRYPT_EMAIL=you@x.com scripts/prod/env"
 
 source "$(dirname "$0")/lib"
 

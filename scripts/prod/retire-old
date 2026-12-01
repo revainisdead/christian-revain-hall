@@ -4,6 +4,7 @@
 #   2. stop and remove the old containers (volumes are kept)
 #   3. copy the old db volume to christian-hall_db-volume-react, then remove christian-hall_db-volume
 #   4. remove the old client node_modules volume
+#   5. delete client/build/ (the React build output; the new client builds to client/dist/spa)
 # Asks before each destructive step (-y to skip the questions). Safe to re-run.
 #   scripts/prod/retire-old
 
@@ -12,11 +13,15 @@ source "$(dirname "$0")/lib"
 
 docker info >/dev/null 2>&1 || die "can't talk to docker (in the docker group? try 'newgrp docker')"
 
-# Re-run guard: if this checkout's own (new) stack already uses the db volume, there's nothing old left.
-for c in $(docker ps -aq --filter volume="$DB_VOLUME"); do
-    wd=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$c")
-    [ "$wd" = "$ROOT" ] && die "$DB_VOLUME already belongs to this checkout's new stack; nothing to retire."
-done
+# Re-run guard: if the database in $DB_VOLUME already has the new schema (accounts_bpuser),
+# it's the new stack's, and there's nothing old to retire. (Checked by schema, not by checkout
+# directory: the old release may be running from this same checkout.)
+db=$(docker ps -q --filter volume="$DB_VOLUME" | head -n 1)
+if [ -n "$db" ]; then
+    has_new=$(docker exec "$db" sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-${POSTGRES_USER:-postgres}}" -tAc "select to_regclass('"'"'public.accounts_bpuser'"'"')"' 2>/dev/null || true)
+    [ "$(echo "$has_new" | tr -d '[:space:]')" = accounts_bpuser ] \
+        && die "$DB_VOLUME already has the new schema (accounts_bpuser); nothing to retire."
+fi
 
 # --- 1. dump ---
 if docker volume inspect "$DB_VOLUME" >/dev/null 2>&1; then
@@ -77,6 +82,12 @@ fi
 # --- 4. old node_modules ---
 if docker volume inspect "$NODE_VOLUME" >/dev/null 2>&1; then
     docker volume rm "$NODE_VOLUME" >/dev/null && ok "removed old $NODE_VOLUME"
+fi
+
+# --- 5. old React build output ---
+if [ -d client/build ]; then
+    say "Old React build output: client/build/ (the new client builds to client/dist/spa)"
+    if confirm "Delete client/build/?"; then rm -rf client/build && ok "deleted"; fi
 fi
 
 say "Done. Next: scripts/prod/prepare-box"

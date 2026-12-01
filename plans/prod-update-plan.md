@@ -8,7 +8,7 @@ Status: draft (2026-12-01). Move the prod box from the old React release to the 
 - skips what's already done;
 - asks before anything destructive.
 
-You can type the commands in an SSH session, or run them from WSL with `scripts/ssh-prod 'cd ~/blunderproof && scripts/prod/<name>'`.
+You can type the commands in an SSH session, or run them from WSL with `scripts/ssh-prod 'cd ~/christian-revain-hall && scripts/prod/<name>'`.
 
 ## Why the first time isn't just `make deploy`
 
@@ -31,18 +31,18 @@ You can type the commands in an SSH session, or run them from WSL with `scripts/
 |---|---|---|---|
 | 0 | your machine | (repo work, below) | `master` gets the new code and these scripts |
 | 1 | AWS console | (clicks, below) | EBS snapshot (the undo button) and security group check |
-| 2 | box | `git clone https://github.com/revainisdead/christian-revain-hall.git ~/blunderproof && cd ~/blunderproof` | Fresh checkout next to the old one; the old one stays untouched for rollback |
+| 2 | box | `cd ~/christian-revain-hall && git checkout master && git pull` | **Done (2026-12-01).** Pulled the new code into the existing checkout. The old containers bind-mount this folder, so the old site now sees the new files until step 4 removes it. Run steps 3–7 back to back. |
 | 3 | box | `scripts/prod/inventory \| tee ~/inventory.txt` | Read-only report: OS, RAM, swap, Docker/Compose versions, containers, volumes, ports 80/443, old Postgres version, old checkouts (`.env`/`.dockerenv` key names only) |
-| 4 | box | `scripts/prod/retire-old` | Dumps the old database to `~/backups/`, removes the old containers (keeps volumes), moves `christian-hall_db-volume` to `…-react`, drops the old `node_modules` volume |
+| 4 | box | `scripts/prod/retire-old` | Dumps the old database to `~/backups/`, removes the old containers (keeps volumes), moves `christian-hall_db-volume` to `…-react`, drops the old `node_modules` volume, deletes `client/build/` (the old React build output) |
 | 5 | box | `scripts/prod/prepare-box` | 2 GB swap if there's none; installs the Compose v2 plugin if missing |
 | 6 | box | `scripts/prod/env` | Backs up `.env`, then sets every prod key (below). Asks for the Google client ID and Let's Encrypt email unless they're given up front |
-| 7 | box | `scripts/prod/first-start` | Checks 80/443 are free, builds, starts (waits for the Quasar build), migrates, runs `scripts/prod/check`, offers to create a superuser |
+| 7 | box | `scripts/prod/first-start` | Checks 80/443 are free, runs `make update` (build, start and wait for the Quasar build, migrate), checks the client build exited 0, runs `scripts/prod/check`, offers to create a superuser |
 | 8 | GoDaddy | (clicks) | **Done (2026-12-01).** DNS: an A record for `@` → `3.132.194.70`, a CNAME for `www` → `christian-revain-hall.com.` (full table in `deploy-plan.md`, GoDaddy DNS) |
 | 9 | box | `make https` | Checks DNS and email, rehearses against staging, issues the real certificate, restarts nginx, installs the renewal cron, then runs `check` |
 | 10 | Google console | (clicks) | Add `https://christian-revain-hall.com` as an authorized JavaScript origin |
 | 11 | browser | | Sign in with Google, accept fair play, play a move, reload, and check the move is still there |
 
-From then on: merge to `master`, then run `scripts/ssh-prod 'cd ~/blunderproof && make deploy && make prod-check'`.
+From then on: merge to `master`, then run `scripts/ssh-prod 'cd ~/christian-revain-hall && make deploy && make prod-check'`.
 
 ### 0. Repo (your machine)
 - [x] The `TEST DJ CONFIG` print in `server/blunderproof/settings.py` (it includes the database password) now runs only when `DEBUG` is on, so prod logs never get it.

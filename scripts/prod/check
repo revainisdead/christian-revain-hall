@@ -6,7 +6,7 @@
 source "$(dirname "$0")/lib"
 
 say "Containers"
-docker compose ps -a --format 'table {{.Service}}\t{{.State}}\t{{.Status}}'
+docker compose ps -a
 
 say "HTTP"
 fail=0
