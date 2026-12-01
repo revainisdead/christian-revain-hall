@@ -102,16 +102,7 @@ How it fits together:
 - **The `certbot` service** (profile `tools`, never started by `up`) writes certificates to the `letsencrypt` volume. On restart, nginx links to them.
 - **Django** trusts nginx's `X-Forwarded-Proto` (`SECURE_PROXY_SSL_HEADER`).
 
-On the box, with the GoDaddy DNS records in place and the site up (`make dev`):
-
-```bash
-echo "LETSENCRYPT_EMAIL=you@example.com" >> .env
-make certs-test      # rehearsal against Let's Encrypt staging; must say "The dry run was successful."
-make certs-issue     # real certificate, then nginx restarts onto it
-crontab -e           # add: 17 3 * * * cd ~/blunderproof && make certs-renew >> ~/certs-renew.log 2>&1
-```
-
-Then in Google console add `https://christian-revain-hall.com` as an authorized JavaScript origin.
+On the box, with the GoDaddy DNS records in place and the site up: `make https` (`scripts/prod/https`). It checks DNS and `LETSENCRYPT_EMAIL`, rehearses against staging, gets the real certificate, restarts nginx, and installs the renewal cron. The one manual step left is adding `https://christian-revain-hall.com` as an authorized JavaScript origin in the Google console.
 
 Security group: inbound **443** must be open (as well as 80).
 

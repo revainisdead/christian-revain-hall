@@ -1,0 +1,50 @@
+#!/bin/bash
+# Read-only report on the prod box: OS, memory, Docker, what's running, old checkouts, the
+# Postgres version in the db volume, and what holds ports 80/443. Changes nothing.
+#   scripts/prod/inventory | tee ~/inventory.txt
+
+source "$(dirname "$0")/lib"
+
+say "OS / memory / disk"
+grep -E '^(PRETTY_NAME|VERSION_CODENAME)=' /etc/os-release
+free -h
+swapon --show || true
+df -h /
+
+say "Docker"
+docker --version 2>/dev/null || warn "docker not installed"
+if docker compose version >/dev/null 2>&1; then ok "$(docker compose version)"; else warn "no 'docker compose' (v2 plugin) - scripts/prod/prepare-box installs it"; fi
+command -v docker-compose >/dev/null && echo "  old v1: $(docker-compose --version)"
+id -nG | grep -qw docker && ok "$USER is in the docker group" || warn "$USER is not in the docker group"
+
+say "Containers"
+docker ps -a --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}\t{{.Label "com.docker.compose.project.working_dir"}}'
+
+say "Volumes"
+docker volume ls
+
+say "Ports 80 / 443"
+sudo ss -ltnp '( sport = :80 or sport = :443 )' || true
+
+say "Postgres version in $DB_VOLUME"
+if docker volume inspect "$DB_VOLUME" >/dev/null 2>&1; then
+    docker run --rm -v "$DB_VOLUME":/v:ro alpine sh -c 'find /v -maxdepth 3 -name PG_VERSION -exec sh -c "echo {}: \$(cat {})" \;'
+    echo "  (the new stack uses postgres:15.2)"
+else
+    ok "volume doesn't exist (nothing to retire)"
+fi
+
+say "Git checkouts under ~"
+find ~ -maxdepth 3 -name .git -type d 2>/dev/null | while read -r g; do
+    d=$(dirname "$g")
+    echo "  $d"
+    echo "    branch: $(git -C "$d" rev-parse --abbrev-ref HEAD)  last: $(git -C "$d" log -1 --format='%h %ci %s')"
+    echo "    remote: $(git -C "$d" remote get-url origin 2>/dev/null || echo none)"
+    for f in .env .dockerenv; do
+        # key names only, never values
+        [ -f "$d/$f" ] && echo "    $f keys: $(cut -d= -f1 "$d/$f" | grep -v '^#' | tr '\n' ' ')"
+    done
+done
+
+say "Shell PROD variable"
+if [ -n "${PROD:-}" ]; then warn "PROD=$PROD is exported (check ~/.bashrc); it overrides COMPOSE_FILE"; else ok "PROD not set"; fi

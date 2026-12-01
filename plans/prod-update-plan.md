@@ -2,87 +2,84 @@
 
 Status: draft (2026-12-01). Move the prod box from the old React release to the current BlunderProof (Quasar client, `BpUser`, `chess_local`). This is a one-time migration. After it, every deploy is `make deploy`.
 
-Connect with `scripts/ssh-prod` (key at `~/.ssh/blunderproof_prod`, host is the Elastic IP `3.132.194.70`).
+**Every step is a script in `scripts/prod/`**, so nothing gets pasted into the instance's terminal. Each script:
+- runs from the repo on the box;
+- is safe to re-run;
+- skips what's already done;
+- asks before anything destructive.
 
-## Why this isn't just `make deploy` the first time
+You can type the commands in an SSH session, or run them from WSL with `scripts/ssh-prod 'cd ~/blunderproof && scripts/prod/<name>'`.
 
-`make deploy` is `git pull --ff-only` + `make update` (rebuild with `--pull`, refresh the client `node_modules` volume, `start -d`, migrate). That's the right command for later deploys. The first time, a few things need handling:
+## Why the first time isn't just `make deploy`
 
-1. **The database volume name is shared with the old release.** The compose files have always named it `christian-hall_db-volume`, so the new stack will mount the **old database**:
-   - **Migration history won't match.** The old database has `auth.User`, `bank_*` and `blog_*` tables and old migration rows. The new code uses a custom user model (`accounts.BpUser`), and the `chess_local` migrations were rewritten. `migrate` will fail (`InconsistentMigrationHistory`) or half-apply.
-   - **Postgres versions may differ.** If the old volume was created by a different Postgres major version than `postgres:15.2`, the db container won't start at all.
-   - **Decision:** the old data is test-only (backend plan, step 2). Dump it as a backup, then start on a fresh database volume.
-2. **`master` is behind.** `develop` is 38 commits ahead (Quasar, auth, fair-play, nginx/HTTPS, compose fixes). Merge `develop` → `master` first, and run `make ci` and `make e2e` locally before pushing.
-3. **The box may still have Compose v1** (`docker-compose` 1.29 from the old `setup_docker`). The compose files use v2-only features (`service_completed_successfully`, `profiles`). The box needs the `docker compose` plugin.
-4. **The Quasar build runs on the box.** The prod `client` service does a one-shot `npm run build` into `client/dist/spa`, and nginx serves that folder. On a 2 GB `t2.small` that can run out of memory without swap.
-5. **Old React leftovers:**
-   - The `christian-hall_client-node-modules` volume holds React's packages. `make update` / `refresh_client_modules` drops it, but the first `make dev` does too.
-   - Old containers from a different checkout or compose project can still be holding ports 80 and 443.
-6. **New `.env` keys** (see `.env.example`): `COMPOSE_FILE`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `GOOGLE_CLIENT_ID`, `PASSWORD_LOGIN_ENABLED=false`, `LETSENCRYPT_EMAIL`. Leave `ENABLE_SAMPLE_GAME_LOAD` unset; it defaults to off in builds.
-7. **Login needs HTTPS.** Outside DEBUG, cookies are `Secure` and Google sign-in requires an https origin. The site will load after step 5 but login won't work until step 6.
+`make deploy` is `git pull --ff-only` + `make update` (rebuild, refresh the client `node_modules` volume, `start -d`, migrate). That's the command for every later deploy. The first time needs more:
+
+1. **The database volume name is shared with the old release.** The compose files have always named it `christian-hall_db-volume`, so the new stack would mount the old database:
+   - the old migration history (`auth.User`, `bank`, `blog`) conflicts with `BpUser` and the rewritten `chess_local` migrations;
+   - if the old volume was made by a different Postgres major version than 15.2, the db won't start at all.
+
+   The old data is test-only, so it's dumped and set aside, and the new stack starts fresh.
+2. **`master` is behind.** `develop` is 38 commits ahead, and these scripts only exist on `develop` so far.
+3. **The box may still have Compose v1.** The compose files need the v2 plugin.
+4. **The Quasar build runs on the box** (one-shot `npm run build` into `client/dist/spa`). On 2 GB of RAM it needs swap.
+5. **The prod `.env` is stale** (`DEBUG=true EDITOR=vim UID=1000`). The old release read `.dockerenv`; the new one reads `.env`.
+6. **Google login needs HTTPS.** Outside DEBUG, cookies are `Secure` and Google needs an https origin.
 
 ## Steps
 
-### 0. Repo (local, before touching the box)
+| # | Where | Run | What it does |
+|---|---|---|---|
+| 0 | your machine | (repo work, below) | `master` gets the new code and these scripts |
+| 1 | AWS console | (clicks, below) | EBS snapshot (the undo button) and security group check |
+| 2 | box | `git clone https://github.com/revainisdead/christian-revain-hall.git ~/blunderproof && cd ~/blunderproof` | Fresh checkout next to the old one; the old one stays untouched for rollback |
+| 3 | box | `scripts/prod/inventory \| tee ~/inventory.txt` | Read-only report: OS, RAM, swap, Docker/Compose versions, containers, volumes, ports 80/443, old Postgres version, old checkouts (`.env`/`.dockerenv` key names only) |
+| 4 | box | `scripts/prod/retire-old` | Dumps the old database to `~/backups/`, removes the old containers (keeps volumes), moves `christian-hall_db-volume` to `…-react`, drops the old `node_modules` volume |
+| 5 | box | `scripts/prod/prepare-box` | 2 GB swap if there's none; installs the Compose v2 plugin if missing |
+| 6 | box | `scripts/prod/env` | Backs up `.env`, then sets every prod key (below). Asks for the Google client ID and Let's Encrypt email unless they're given up front |
+| 7 | box | `scripts/prod/first-start` | Checks 80/443 are free, builds, starts (waits for the Quasar build), migrates, runs `scripts/prod/check`, offers to create a superuser |
+| 8 | GoDaddy | (clicks) | DNS: an A record for `@` → `3.132.194.70`, a CNAME for `www` → `@` |
+| 9 | box | `make https` | Checks DNS and email, rehearses against staging, issues the real certificate, restarts nginx, installs the renewal cron, then runs `check` |
+| 10 | Google console | (clicks) | Add `https://christian-revain-hall.com` as an authorized JavaScript origin |
+| 11 | browser | | Sign in with Google, accept fair play, play a move, reload, and check the move is still there |
+
+From then on: merge to `master`, then run `scripts/ssh-prod 'cd ~/blunderproof && make deploy && make prod-check'`.
+
+### 0. Repo (your machine)
 - [ ] Remove the `TEST DJ CONFIG` print in `server/blunderproof/settings.py:108`. It writes the database password to the prod logs.
 - [ ] `make ci` and `make e2e` are green on `develop`.
 - [ ] Merge `develop` → `master` and push.
+- [ ] If the repo is private, step 2 needs a GitHub token or a deploy key on the box instead of the https clone.
 
-### 1. Safety net
-- [ ] EBS snapshot of the instance's volume (EC2 → Volumes → Create snapshot). This is the undo button for everything below.
-- [ ] Security group: SSH 22 only from your IP (plus the Instance Connect range `3.16.146.0/29` if you want browser access), 80 and 443 open, nothing else.
+### 1. AWS console
+- [ ] Take an EBS snapshot (EC2 → Volumes → Create snapshot).
+- [ ] Check the security group inbound rules:
+  - 22 from your IP (plus `3.16.146.0/29` for browser Instance Connect);
+  - 80 and 443 from anywhere;
+  - nothing else.
 
-### 2. Inventory (read-only)
-- [ ] OS, RAM, disk, swap: `cat /etc/os-release; free -h; df -h /`
-- [ ] Docker: `docker --version; docker compose version; docker-compose --version`
-- [ ] What's running and where: `docker ps -a`, `docker volume ls`, and find the old checkout (`ls ~`; `git -C <dir> log -1`; `git -C <dir> remote -v`).
-- [ ] Old Postgres version: `docker run --rm -v christian-hall_db-volume:/v alpine find /v -name PG_VERSION -maxdepth 3 -exec cat {} \;`
-- [ ] Any `.env` on the box worth keeping (`SECRET_KEY`, database credentials).
+### What `scripts/prod/env` sets
 
-### 3. Back up and retire the old release
-- [ ] Dump the old database while it's still running: `docker exec <old db container> pg_dumpall -U <user> > ~/old-prod-$(date +%F).sql`, then `scp` it off the box.
-- [ ] Stop the old stack: `docker compose down` (or `docker-compose down`) in the old checkout. Don't use `-v`.
-- [ ] Rename the old database volume so the new stack starts fresh and the old data still exists. Docker can't rename volumes, so create `christian-hall_db-volume-react` and copy the files into it with a throwaway container, then `docker volume rm christian-hall_db-volume`.
-- [ ] Remove the old client `node_modules` volume: `docker volume rm christian-hall_client-node-modules`.
+Each key is replaced if it exists, or appended if not. Unrelated keys (`EDITOR`, ...) are kept.
 
-### 4. Prepare the box
-- [ ] Compose v2: `./docker-scripts/setup_docker` (installs `docker-compose-plugin`), or `sudo apt install docker-compose-plugin` if Docker's apt repo is already set up.
-- [ ] 2 GB swap (`/swapfile`, added to `/etc/fstab`), if `free -h` shows none.
-- [ ] Get the current code: `git pull` on `master` in the existing checkout if it's this repo, otherwise a fresh clone. Clone over HTTPS, or add a deploy key; the box has no GitHub SSH key.
-- [ ] Write `.env` from `.env.example`:
-  - `COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml`
-  - a new `SECRET_KEY`
-  - the prod hosts and origins
-  - `PASSWORD_LOGIN_ENABLED=false`
-  - `GOOGLE_CLIENT_ID`
-  - `LETSENCRYPT_EMAIL`
+| Key | Value |
+|---|---|
+| `COMPOSE_FILE` | `docker-compose.yml:docker-compose.prod.yml` |
+| `DEBUG` | `false` |
+| `SECRET_KEY` | generated (kept if already set) |
+| `ALLOWED_HOSTS` | `christian-revain-hall.com,www.christian-revain-hall.com` |
+| `CSRF_TRUSTED_ORIGINS` | the same two hosts, with `https://` |
+| `PASSWORD_LOGIN_ENABLED` | `false` |
+| `ENABLE_SAMPLE_GAME_LOAD` | `false` |
+| `GOOGLE_CLIENT_ID` | asked, or from the environment |
+| `LETSENCRYPT_EMAIL` | asked, or from the environment |
+| `UID` | kept, else `id -u` |
 
-### 5. First start
-- [ ] `make dev`: build, start (db, server, one-shot client build, nginx), follow logs. Ctrl-C leaves it running. This is `rebuild-env` plus logs. Neither `make dev` nor `rebuild-env` runs migrations, and `--skip-db` only skips `restore_db`.
-- [ ] `make migrate` on the fresh database.
-- [ ] `make superuser` for yourself (admin).
-- [ ] Check:
-  - `docker compose ps`: the client exited 0, and server, db and nginx are up.
-  - `curl -I http://localhost` returns 200 (or 301 once HTTPS is on).
-  - `http://christian-revain-hall.com` shows the Quasar welcome page, not React. Hard-refresh to rule out the browser cache.
-
-### 6. HTTPS (deploy plan, Stage 2)
-- [ ] GoDaddy: an A record for `@` pointing to `3.132.194.70`, and a CNAME for `www` pointing to `@`.
-- [ ] `make certs-test`, then `make certs-issue`.
-- [ ] Add a cron line for `make certs-renew`.
-- [ ] Google console: add `https://christian-revain-hall.com` as an authorized JavaScript origin.
-- [ ] Sign in with Google, accept fair play, play a move, reload, and check that the move is still there.
-
-### 7. From now on
-- [ ] Deploys: merge to `master`, then run `scripts/ssh-prod 'cd <checkout> && make deploy'`.
-- [ ] Once the new site has run cleanly for a while, delete `christian-hall_db-volume-react` and the old checkout.
+If `.dockerenv` exists, the script lists the key names it has that `.env` doesn't, so you can decide whether any are still needed.
 
 ## Rollback
 
-Before step 3, run the old checkout's `docker compose up -d`. After step 3, restore the EBS snapshot from step 1. That puts back the whole disk, including the old volumes.
+- **Before step 4:** nothing has changed; the old site is still running.
+- **After step 4:** restore the EBS snapshot from step 1, which puts back the whole disk. For a lighter rollback, the old checkout is still in place and its data is in `christian-hall_db-volume-react`.
 
-## Open questions (answered by step 2)
-
-- Is the old release a checkout of this repo, or a different one?
-- Which Postgres version created the old volume?
-- Is swap already set up?
+## Cleanup (once the new site has run cleanly for a while)
+- [ ] Delete the `christian-hall_db-volume-react` volume, the old checkout and `~/backups/old-prod-*`. Copy the dump off the box first if you want to keep it.

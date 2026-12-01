@@ -1,0 +1,37 @@
+#!/bin/bash
+# First start of the new stack on the box: build, start (db, server, one-shot Quasar build, nginx),
+# migrate, then check the site answers. Later deploys are just `make deploy`.
+#   scripts/prod/first-start
+
+source "$(dirname "$0")/lib"
+require_prod_env
+
+say "Ports 80 / 443 free?"
+busy=$(sudo ss -ltnp '( sport = :80 or sport = :443 )' | tail -n +2 || true)
+if [ -n "$busy" ] && ! docker compose ps -q nginx 2>/dev/null | grep -q .; then
+    echo "$busy"
+    die "something else holds 80/443 (old stack or a host nginx/apache). Run scripts/prod/retire-old, or stop that service."
+fi
+ok "yes"
+
+say "Build images"
+./docker-scripts/setup --skip-install --skip-db
+
+say "Start (waits for the client build to finish before nginx starts)"
+make --no-print-directory refresh-client-modules
+./docker-scripts/start -d
+
+code=$(docker compose ps -a client --format '{{.ExitCode}}')
+[ "$code" = 0 ] || { docker compose logs --tail 40 client; die "client build exited $code"; }
+ok "client built into client/dist/spa"
+
+say "Migrate"
+./docker-scripts/migrate
+
+"$(dirname "$0")/check"
+
+if confirm "Create a Django superuser for /admin now?"; then
+    ./docker-scripts/manage -u
+fi
+
+say "Done. Next: scripts/prod/https (DNS must point at $ELASTIC_IP first)"

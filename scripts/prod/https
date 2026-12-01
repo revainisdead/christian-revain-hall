@@ -1,0 +1,36 @@
+#!/bin/bash
+# Free HTTPS from Let's Encrypt, start to finish:
+#   1. check DNS points at the Elastic IP and LETSENCRYPT_EMAIL is set
+#   2. rehearse against Let's Encrypt staging (make certs-test); stop if it fails
+#   3. get the real certificate and restart nginx onto it (make certs-issue)
+#   4. install the daily renewal cron job (once; re-runs replace it)
+# Safe to re-run: certbot keeps a valid certificate instead of asking for a new one.
+#   scripts/prod/https
+
+source "$(dirname "$0")/lib"
+require_prod_env
+
+say "Checks"
+[ -n "$(env_get LETSENCRYPT_EMAIL)" ] || die "LETSENCRYPT_EMAIL missing in .env (scripts/prod/env)"
+ok "LETSENCRYPT_EMAIL set"
+for h in "$DOMAIN" "www.$DOMAIN"; do
+    ip=$(getent ahostsv4 "$h" | awk 'NR==1{print $1}')
+    [ "$ip" = "$ELASTIC_IP" ] || die "$h resolves to '${ip:-nothing}', not $ELASTIC_IP. Fix the GoDaddy records (A @, CNAME www) and wait."
+    ok "$h -> $ip"
+done
+docker compose ps -q nginx | grep -q . || die "nginx isn't running (scripts/prod/first-start)"
+
+say "Rehearsal (staging)"
+make --no-print-directory certs-test
+
+say "Real certificate"
+make --no-print-directory certs-issue
+
+say "Renewal cron"
+line="17 3 * * * cd $ROOT && make certs-renew >> $HOME/certs-renew.log 2>&1"
+( crontab -l 2>/dev/null | grep -v 'make certs-renew' || true; echo "$line" ) | crontab -
+ok "$line"
+
+"$(dirname "$0")/check"
+
+say "Done. Last manual bit: Google console -> your OAuth client -> Authorized JavaScript origins -> add https://$DOMAIN"

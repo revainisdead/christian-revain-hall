@@ -17,7 +17,7 @@ COMPOSE   := $(or $(COMPOSE_$(PROD)),docker compose)
 .DEFAULT_GOAL := help
 .PHONY: help dev rebuild-env refresh-client-modules update deploy setup up start stop restart restart-client restart-server down cleanup logs migrate makemigrations superuser seed create-game demo-game console shell lint \
         check flake8 pipcheck test e2e ci \
-        certs-test certs-issue certs-renew
+        certs-test certs-issue certs-renew https prod-check
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -143,6 +143,12 @@ certs-test: ## PROD: rehearse getting the certificate (Let's Encrypt staging, no
 certs-issue: ## PROD: get the real Let's Encrypt certificate, then restart nginx onto it
 	$(call CERTBOT,certonly --webroot -w /var/www/certbot $(CERT_DOMAINS) --email "$$LETSENCRYPT_EMAIL" --agree-tos --no-eff-email --non-interactive)
 	$(COMPOSE) restart nginx
+
+https: ## PROD: free HTTPS end to end: DNS check, certs-test, certs-issue, renewal cron (scripts/prod/https)
+	scripts/prod/https
+
+prod-check: ## PROD: container states + front page/API through nginx (scripts/prod/check)
+	scripts/prod/check
 
 certs-renew: ## PROD: renew if due (cron this daily), then reload nginx
 	$(call CERTBOT,renew --webroot -w /var/www/certbot --non-interactive)

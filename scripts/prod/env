@@ -1,0 +1,72 @@
+#!/bin/bash
+# Write the prod .env. Backs up the current one, then sets each key below (replacing an existing
+# line, or appending). Keeps unrelated keys (UID, EDITOR, ...). Safe to re-run.
+#
+#   scripts/prod/env
+#
+# Asks for GOOGLE_CLIENT_ID and LETSENCRYPT_EMAIL unless already in .env or given up front, e.g.
+# from your own machine (nothing to paste into the instance's terminal):
+#   scripts/ssh-prod "cd ~/blunderproof && GOOGLE_CLIENT_ID=xxx LETSENCRYPT_EMAIL=you@x.com scripts/prod/env"
+
+source "$(dirname "$0")/lib"
+
+if [ -f .env ]; then
+    cp .env ".env.bak-$(date +%F-%H%M%S)"
+    ok "backed up .env"
+fi
+touch .env
+chmod 600 .env
+
+# set_key KEY VALUE: replace KEY's line, or append it.
+set_key() {
+    local tmp
+    tmp=$(mktemp)
+    awk -v k="$1" -v v="$2" -F= '
+        $1 == k { if (!done) print k "=" v; done = 1; next }
+        { print }
+        END { if (!done) print k "=" v }
+    ' .env > "$tmp"
+    cat "$tmp" > .env
+    rm -f "$tmp"
+    echo "  $1"
+}
+
+# ask KEY "prompt": keep .env value, else take it from the environment, else ask.
+ask() {
+    local cur="${!1:-$(env_get "$1")}"
+    if [ -z "$cur" ] && [ -t 0 ]; then read -r -p "  $2: " cur; fi
+    printf '%s' "$cur"
+}
+
+google=$(ask GOOGLE_CLIENT_ID "Google OAuth client ID (Enter to skip; sign-in shows 'not set up')")
+email=$(ask LETSENCRYPT_EMAIL "Email for Let's Encrypt expiry notices")
+
+secret=$(env_get SECRET_KEY)
+if [ -z "$secret" ]; then
+    secret=$(python3 -c 'import secrets; print(secrets.token_urlsafe(50))' 2>/dev/null \
+        || openssl rand -base64 48 | tr -d '\n/+=')
+fi
+
+say "Setting .env keys"
+set_key COMPOSE_FILE "$PROD_COMPOSE"
+set_key DEBUG false
+set_key SECRET_KEY "$secret"
+set_key ALLOWED_HOSTS "$DOMAIN,www.$DOMAIN"
+set_key CSRF_TRUSTED_ORIGINS "https://$DOMAIN,https://www.$DOMAIN"
+set_key PASSWORD_LOGIN_ENABLED false
+set_key ENABLE_SAMPLE_GAME_LOAD false
+set_key GOOGLE_CLIENT_ID "$google"
+set_key LETSENCRYPT_EMAIL "$email"
+set_key UID "$(env_get UID | grep . || id -u)"
+
+[ -n "$google" ] || warn "GOOGLE_CLIENT_ID is empty; re-run with it set, then 'make up'"
+[ -n "$email" ]  || warn "LETSENCRYPT_EMAIL is empty; scripts/prod/https needs it"
+
+# The old release read .dockerenv. List its keys (names only) that the new .env doesn't have.
+if [ -f .dockerenv ]; then
+    missing=$(cut -d= -f1 .dockerenv | grep -v -e '^#' -e '^$' | while read -r k; do grep -q "^$k=" .env || echo "$k"; done | tr '\n' ' ')
+    [ -n "$missing" ] && warn ".dockerenv has keys not in .env (old release; probably unneeded): $missing"
+fi
+
+say "Done. Keys now in .env: $(cut -d= -f1 .env | grep -v '^#' | tr '\n' ' ')"
+echo "Next: scripts/prod/first-start"

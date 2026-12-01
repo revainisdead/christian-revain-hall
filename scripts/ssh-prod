@@ -22,4 +22,8 @@ if [ ! -f "$KEY" ]; then
     exit 1
 fi
 
-exec ssh -i "$KEY" "$USER_NAME@$HOST" "$@"
+# -t when running a command, so scripts that ask questions (y/N, email) can still prompt.
+if [ $# -gt 0 ]; then
+    exec ssh -t -i "$KEY" "$USER_NAME@$HOST" "$@"
+fi
+exec ssh -i "$KEY" "$USER_NAME@$HOST"
