@@ -21,7 +21,12 @@ ok "yes"
 # creates is root-owned, so create it and hand it to that uid first (no-op once it's right).
 say "Static volume owned by the server user"
 uid=$(env_get UID); uid=${uid:-1000}
-docker volume create christian-hall_static-volume >/dev/null
+# Compose's labels, or every compose command warns "already exists but was not created by
+# Docker Compose".
+docker volume inspect christian-hall_static-volume >/dev/null 2>&1 || docker volume create \
+    --label com.docker.compose.project="$(basename "$ROOT")" \
+    --label com.docker.compose.volume=static-volume \
+    christian-hall_static-volume >/dev/null
 docker run --rm -v christian-hall_static-volume:/v alpine chown "$uid:$uid" /v
 ok "christian-hall_static-volume -> uid $uid"
 

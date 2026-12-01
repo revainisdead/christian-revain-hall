@@ -78,6 +78,30 @@ Only 80 is listening (old nginx). 443 is free until `make https`.
 
 There's no `.dockerenv` in the checkout.
 
+## The move (2026-12-01)
+
+`scripts/prod/first-start` ran end to end. The site is on https and the API answers.
+
+| | Result |
+|---|---|
+| Old database dump | `~/backups/old-prod-2026-12-01-1909.sql.gz`: **0 tables** (the old database was empty). Mounts recorded in `~/backups/old-prod-db-mounts-2026-12-01-1909.txt`. |
+| Old data files | Copied from the anonymous `16016c24…` to `christian-hall_db-volume-react` (1297 files) |
+| Old stack | Containers, `christian-hall_db-volume` (unused path), the static volume, the `crh-net` network, `client/build/` and the four old images were removed |
+| Build | About 19 minutes, most of it exporting the client image (still with Playwright Chromium: the dev-only change wasn't on `master` yet). The second build in that run was all cache hits. |
+| Quasar build on start | About 8 minutes with swap (client exited 0) |
+| Migrations | All applied on the fresh database. Superuser created. |
+| Certificate | Let's Encrypt for `christian-revain-hall.com` and `www`, **expires 2027-03-01**. Renewal cron: daily 03:17 (`make certs-renew`, log `~/certs-renew.log`). |
+| Checks | `http://` → 301, `https://` → 200, `/api/auth/config/` → 200 |
+| Disk after | 24 GB used, **5.8 GB free (81%)** |
+
+Seen in the output, all harmless:
+- `volume "christian-hall_static-volume" already exists but was not created by Docker Compose`: `start-stack` created it without compose's labels. Fixed in the script for next time; `post_deploy_cleanup` recreates it with the labels on this box.
+- The certbot run created a `christian-revain-hall_default` network (certbot isn't on `crh-net`). It's only used for those one-off runs.
+
+Next:
+- [ ] Google console: add `https://christian-revain-hall.com` as an authorized JavaScript origin, then sign in and play a move (plan, steps 10–11).
+- [ ] Next `make deploy` (after merging `develop`) rebuilds the client image **without** Chromium. Then `post_deploy_cleanup` (or `docker image prune -f`) frees the old one. Disk is at 81% until then.
+
 ## Security group (checked 2026-12-01)
 
 `sg-088aaeb37706e03d5` (`launch-wizard-1`), inbound rules:

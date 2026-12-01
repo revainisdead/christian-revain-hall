@@ -1,7 +1,8 @@
 #!/bin/bash
 # After the move, once the new site has run fine for a few days: free disk and stop logs from
 # piling up again. Refuses to run unless the new site passes scripts/prod/check.
-#   1. Docker log rotation (10 MB x 3 files per container), then recreate db/server/nginx on it
+#   1. Docker log rotation (10 MB x 3 files per container), then recreate db/server/nginx on it;
+#      recreate the static volume with compose's labels if it lacks them (stops the warning)
 #   2. leftover stopped containers that aren't part of this stack (e.g. hello-world)
 #   3. old volumes: build, python-packages, the old database copy, dangling anonymous ones
 #   4. dangling images and (optionally) the build cache
@@ -51,6 +52,26 @@ elif [ -n "$merged" ]; then
         docker compose up -d --force-recreate --no-deps db server nginx
         ok "log rotation on; db, server, nginx recreated"
     fi
+fi
+
+# --- 1b. static volume labels ---
+# The first run created christian-hall_static-volume without compose's labels, so compose warns
+# on every command. Volumes can't be relabeled: recreate it (collectstatic refills it).
+say "Static volume labels"
+project_label=$(docker volume inspect -f '{{index .Labels "com.docker.compose.project"}}' christian-hall_static-volume 2>/dev/null || true)
+if [ "$project_label" = "$PROJECT" ]; then
+    ok "christian-hall_static-volume has compose's labels"
+elif confirm "Recreate christian-hall_static-volume with compose's labels? (site down for about a minute)"; then
+    uid=$(env_get UID); uid=${uid:-1000}
+    docker compose stop nginx server
+    docker compose rm -f nginx server >/dev/null
+    docker volume rm christian-hall_static-volume >/dev/null
+    docker volume create --label com.docker.compose.project="$PROJECT" \
+        --label com.docker.compose.volume=static-volume christian-hall_static-volume >/dev/null
+    docker run --rm -v christian-hall_static-volume:/v alpine chown "$uid:$uid" /v
+    # --no-deps: don't re-run the 8-minute client build (client/dist/spa is already there).
+    docker compose up -d --no-deps server nginx
+    ok "recreated; collectstatic refilled it"
 fi
 
 # --- 2. leftover containers ---

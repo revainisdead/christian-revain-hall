@@ -1,6 +1,6 @@
 # Prod Update Plan
 
-Status: draft (2026-12-01). Move the prod box from the old React release to the current BlunderProof (Quasar client, `BpUser`, `chess_local`). This is a one-time migration. After it, every deploy is `make deploy`.
+Status: **done 2026-12-01**: `scripts/prod/first-start` ran end to end; https://christian-revain-hall.com is live. Left: steps 10–11. Move the prod box from the old React release to the current BlunderProof (Quasar client, `BpUser`, `chess_local`). This is a one-time migration. After it, every deploy is `make deploy`.
 
 **Every step is a script in `scripts/prod/`**, so nothing gets pasted into the instance's terminal. Each script:
 - runs from the repo on the box;
@@ -36,11 +36,11 @@ You can type the commands in an SSH session, or run them from WSL with `scripts/
 | 2 | box | `git pull` in `~/christian-revain-hall` | **Done (2026-12-01).** The old containers bind-mount this folder, so the old site runs on the new files until step 7. |
 | 3 | box | `scripts/prod/inventory` | **Done (2026-12-01), see `prod-report.md`.** Read-only report. |
 | 4 | GoDaddy | (clicks) | **Done (2026-12-01).** A record for `@` → `3.132.194.70`, CNAME for `www` → `christian-revain-hall.com.` |
-| 5 | box | `prepare-box` | 2 GB swap (**the low-memory fix** for the Quasar build), the Compose v2 plugin and `make` if missing, warns under 6 GB free |
-| 6 | box | `env` | Backs up `.env`, sets the prod keys (table below), generates `SECRET_KEY`, copies `CLIENT_ID` to `GOOGLE_CLIENT_ID`, asks for the Let's Encrypt email |
-| 7 | box | `retire-old` | **The site goes down here.** It finds the old db container, then dumps the database to `~/backups/` (stops without a dump or with an empty one unless you confirm) and records where its data lived. Next it copies the volume holding `PGDATA` (on this box the anonymous `16016c24…`) to `christian-hall_db-volume-react`. Then it removes the old containers, `christian-hall_db-volume`, the old static and `node_modules` volumes, the old networks and `client/build/`. Last, it offers to remove the old images. It exits without changes if already done. |
-| 8 | box | `start-stack` | Checks 80/443 are free, gives the static volume to uid 1000, runs `make update`: **the one build** (`--pull`), start (waits for the Quasar build), migrate. Then checks the site and offers a superuser |
-| 9 | box | `https` (also `make https`) | DNS check, staging rehearsal, real certificate, nginx restart, renewal cron |
+| 5 | box | `prepare-box` | **Done (2026-12-01).** 2 GB swap (**the low-memory fix** for the Quasar build), the Compose v2 plugin and `make` if missing, warns under 6 GB free |
+| 6 | box | `env` | **Done (2026-12-01).** Backs up `.env`, sets the prod keys (table below), generates `SECRET_KEY`, copies `CLIENT_ID` to `GOOGLE_CLIENT_ID`, asks for the Let's Encrypt email |
+| 7 | box | `retire-old` | **Done (2026-12-01).** **The site goes down here.** It finds the old db container, then dumps the database to `~/backups/` (stops without a dump or with an empty one unless you confirm) and records where its data lived. Next it copies the volume holding `PGDATA` (on this box the anonymous `16016c24…`) to `christian-hall_db-volume-react`. Then it removes the old containers, `christian-hall_db-volume`, the old static and `node_modules` volumes, the old networks and `client/build/`. Last, it offers to remove the old images. It exits without changes if already done. |
+| 8 | box | `start-stack` | **Done (2026-12-01).** Checks 80/443 are free, gives the static volume to uid 1000, runs `make update`: **the one build** (`--pull`), start (waits for the Quasar build), migrate. Then checks the site and offers a superuser |
+| 9 | box | `https` (also `make https`) | **Done (2026-12-01).** DNS check, staging rehearsal, real certificate, nginx restart, renewal cron |
 | 10 | Google console | (clicks) | Add `https://christian-revain-hall.com` as an authorized JavaScript origin |
 | 11 | browser | | Sign in with Google, accept fair play, play a move, reload, and check the move is still there |
 
