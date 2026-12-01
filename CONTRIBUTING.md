@@ -1,6 +1,34 @@
-# Development
+# Contributing
 
-For working on BlunderProof. The project overview is in [README.md](README.md); the full layout and conventions are in [CLAUDE.md](CLAUDE.md).
+How to work on BlunderProof: set up, make a change, get it reviewed and deployed. The project overview is in [README.md](README.md); the full layout and conventions are in [CLAUDE.md](CLAUDE.md).
+
+The code is proprietary (see [LICENSE](LICENSE)), so contributions are by arrangement: ask before starting on something.
+
+## How to contribute
+
+1. **Branch from `develop`** (`git checkout develop && git pull && git checkout -b my-change`). `master` is what's deployed; nobody commits to it directly.
+2. **Set up** (below) and make your change. Keep it focused on one thing.
+3. **Add or update tests** for what you changed: pytest for the server (`server/<app>/tests/`), Playwright for the client (`client/tests/`).
+4. **Run the checks** locally: `make ci` and `make e2e`. Both must pass.
+5. **Open a pull request into `develop`.** Say what changed and why, and how you checked it. CI (client, server, scripts) must be green.
+6. **After review it's merged into `develop`**, and later `develop` into `master`, which is then deployed (`make deploy`).
+
+### Rules that always apply
+
+- **Fair play (hard rule).** Nothing may help someone during a live game. No feature that takes in an outside, in-progress position (FEN/PGN paste, screen or board capture, browser extensions, overlays, public engine APIs) and returns moves, evaluations, hints or threat arrows. Analysis only applies to positions BlunderProof creates itself, or to finished games. If a change could work as live outside help, raise it before building it. See [FAIR_PLAY.md](FAIR_PLAY.md).
+- **Chess facts are checked with python-chess**, never worked out by hand (mate, stalemate, legality, sample positions).
+- **Migrations stay clean**: `makemigrations --check` must pass (CI enforces it).
+- **Style:** flake8 (`setup.cfg`, max line 99) for Python; ESLint + Prettier for the client; Vue components use `<script setup lang="ts">`.
+- **Client state:** one Pinia store group per part of the app (`client/src/stores/`, read its `CONTEXT.md` first).
+- **Secrets** go in `.env` (never committed). Each variable lives in one place (Configuration, below).
+
+### Pull request checklist
+
+- [ ] Branched from `develop`, PR targets `develop`
+- [ ] `make ci` and `make e2e` pass
+- [ ] Tests added or updated
+- [ ] No fair-play concerns (or raised in the PR)
+- [ ] Docs updated if behavior or commands changed (`CLAUDE.md`, this file, `plans/`)
 
 ## Stack
 
@@ -47,10 +75,6 @@ make e2e                    # Playwright on a production build
 ```
 
 These run inside the running containers. GitHub Actions runs the same on every push to `develop` and `master` (`.github/workflows/`: client, server, scripts).
-
-## Branches
-
-Work happens on `develop`; `master` is what's deployed. Merge `develop` into `master` when CI is green.
 
 ## Deploying
 

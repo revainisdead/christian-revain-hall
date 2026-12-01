@@ -25,7 +25,7 @@ make dev                    # start everything
 make help                   # all shortcuts
 ```
 
-Then open http://127.0.0.1:8007. Developer guide (stack, commands, checks, deploying): [DEVELOPMENT.md](DEVELOPMENT.md).
+Then open http://127.0.0.1:8007. To work on it: [CONTRIBUTING.md](CONTRIBUTING.md) (setup, how to contribute, checks, deploying).
 
 ## Links
 
