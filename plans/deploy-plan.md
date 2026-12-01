@@ -109,12 +109,19 @@ Security group: inbound **443** must be open (as well as 80).
 - **Cost: free.** Let's Encrypt certificates are free and renew automatically every 60–90 days. Don't buy GoDaddy's SSL add-on. AWS's free certificates (ACM) only work behind a load balancer or CloudFront, which costs around $16+/month, so they're overkill for one box.
 - **`www`:** not required, but some people type it. Make the bare domain canonical and **301-redirect `www` to it**. That costs nothing: one GoDaddy DNS record, plus `www` on the same certificate.
 
-### GoDaddy DNS
+### GoDaddy DNS (done, checked 2026-12-01)
 
-| Type | Name | Value |
-|---|---|---|
-| A | `@` | `3.132.194.70` (probably already set) |
-| CNAME | `www` | `@` (i.e. `christian-revain-hall.com`) |
+The records as GoDaddy shows them:
+
+| Type | Name | Data | TTL | Notes |
+|---|---|---|---|---|
+| A | `@` | `3.132.194.70` | 600 seconds | The Elastic IP. Needed for certbot. |
+| CNAME | `www` | `christian-revain-hall.com.` | 1 hour | Needed for certbot; nginx 301s `www` to the bare domain. |
+| NS | `@` | `ns11.domaincontrol.com.` | 1 hour | GoDaddy nameservers (fixed) |
+| NS | `@` | `ns12.domaincontrol.com.` | 1 hour | GoDaddy nameservers (fixed) |
+| SOA | `@` | Primary nameserver: `ns11.domaincontrol.com.` | 1 hour | Fixed |
+| CNAME | `pay` | `paylinks.commerce.godaddy.com.` | 1 hour | GoDaddy default (payment links); unused |
+| CNAME | `_domainconnect` | `_domainconnect.gd.domaincontrol.com.` | 1 hour | GoDaddy default (Domain Connect); leave it |
 
 Both have to resolve before certbot can issue the certificate for both names.
 

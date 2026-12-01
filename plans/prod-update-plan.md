@@ -37,7 +37,7 @@ You can type the commands in an SSH session, or run them from WSL with `scripts/
 | 5 | box | `scripts/prod/prepare-box` | 2 GB swap if there's none; installs the Compose v2 plugin if missing |
 | 6 | box | `scripts/prod/env` | Backs up `.env`, then sets every prod key (below). Asks for the Google client ID and Let's Encrypt email unless they're given up front |
 | 7 | box | `scripts/prod/first-start` | Checks 80/443 are free, builds, starts (waits for the Quasar build), migrates, runs `scripts/prod/check`, offers to create a superuser |
-| 8 | GoDaddy | (clicks) | DNS: an A record for `@` → `3.132.194.70`, a CNAME for `www` → `@` |
+| 8 | GoDaddy | (clicks) | **Done (2026-12-01).** DNS: an A record for `@` → `3.132.194.70`, a CNAME for `www` → `christian-revain-hall.com.` (full table in `deploy-plan.md`, GoDaddy DNS) |
 | 9 | box | `make https` | Checks DNS and email, rehearses against staging, issues the real certificate, restarts nginx, installs the renewal cron, then runs `check` |
 | 10 | Google console | (clicks) | Add `https://christian-revain-hall.com` as an authorized JavaScript origin |
 | 11 | browser | | Sign in with Google, accept fair play, play a move, reload, and check the move is still there |
