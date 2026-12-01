@@ -19,7 +19,7 @@ You can type the commands in an SSH session, or run them from WSL with `scripts/
    - if the old volume was made by a different Postgres major version than 15.2, the db won't start at all.
 
    The old data is test-only, so it's dumped and set aside, and the new stack starts fresh.
-2. **`master` is behind.** `develop` is 38 commits ahead, and these scripts only exist on `develop` so far.
+2. **`master` is behind.** `develop` is 34 commits ahead of `origin/master` (last merged 2026-11-03, PR #1), and these scripts only exist on `develop` so far.
 3. **The box may still have Compose v1.** The compose files need the v2 plugin.
 4. **The Quasar build runs on the box** (one-shot `npm run build` into `client/dist/spa`). On 2 GB of RAM it needs swap.
 5. **The prod `.env` is stale** (`DEBUG=true EDITOR=vim UID=1000`). The old release read `.dockerenv`; the new one reads `.env`.

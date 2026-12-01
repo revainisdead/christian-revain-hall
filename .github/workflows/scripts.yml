@@ -1,0 +1,38 @@
+name: Scripts CI
+
+on:
+  push:
+    branches: [master, develop]
+    paths:
+      - "scripts/**"
+      - ".github/workflows/scripts.yml"
+  pull_request:
+    branches: [master, develop]
+    paths:
+      - "scripts/**"
+      - ".github/workflows/scripts.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  shellcheck:
+    runs-on: ubuntu-24.04  # shellcheck is preinstalled on the runner image
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Syntax check (bash -n)
+        run: |
+          for f in scripts/ssh-prod scripts/install-glow scripts/prod/*; do
+            bash -n "$f"
+          done
+
+      - name: ShellCheck (errors only)
+        # -x follows `source "$(dirname "$0")/lib"`; -P tells it where lib lives.
+        run: shellcheck --version && shellcheck -S error -x -P scripts/prod scripts/ssh-prod scripts/install-glow scripts/prod/*

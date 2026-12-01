@@ -115,11 +115,12 @@ Server env vars: `SECRET_KEY` and `DATABASE_URL` are required. `DEBUG=true` in d
 ## CI (`.github/workflows/`)
 
 - All workflows live in the repo-root `.github/workflows/`. GitHub ignores workflow files anywhere else, including `client/.github`.
-- `server.yml`: `python:3.12` container + Postgres 16 service. Runs `manage.py check`, `makemigrations --check`, flake8 (blocking), and pytest.
+- `server.yml`: `python:3.12` container + Postgres 15.2 service (same as `Dockerfile-db`). Runs `manage.py check`, `makemigrations --check`, flake8 (blocking), and pytest.
 - `client.yml`:
   - `build` job: Node 20, `npm ci`, lint, build.
   - `e2e` job: build, then the Playwright smoke test (chromium). Playwright serves `dist/spa` itself unless `BASE_URL` is set.
-- Both run on pushes and PRs to `master` and `develop`, filtered by path.
+- `scripts.yml`: `bash -n` and ShellCheck (errors only) on `scripts/` (`ssh-prod`, `install-glow`, `scripts/prod/*`).
+- All run on pushes and PRs to `master` and `develop`, filtered by path.
 
 ## Conventions
 

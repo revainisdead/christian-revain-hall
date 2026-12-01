@@ -30,7 +30,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:16
+        image: postgres:15.2  # same major as dockerfiles/Dockerfile-db (prod)
         env:
           POSTGRES_USER: crhall
           POSTGRES_PASSWORD: crhall
