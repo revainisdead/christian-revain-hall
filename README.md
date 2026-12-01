@@ -1,40 +1,36 @@
 # BlunderProof
 
-Chess training tool. Never blunder again.
+**Chess training that shows you *why*.** Engines tell you the best move. BlunderProof shows where every piece can go, who controls each square, which of your pieces are in danger, and how a fight plays out, so you build the picture a strong player sees.
+
+Live at **https://christian-revain-hall.com**
 
 > **Fair play:** BlunderProof is for training only. Using it for assistance during any
 > live game, on Chess.com, Lichess, over the board, or anywhere else, is prohibited.
 > See [FAIR_PLAY.md](FAIR_PLAY.md).
 
-## Stack
+## Training tools
 
-- **Client:** Vue 3 + Quasar (Vite, TypeScript), in `client/`
-- **Server:** Django + Django REST Framework, in `server/`
-- **Database:** PostgreSQL
-- **Environments:** Docker Compose. `docker-compose.yml` is the base; `docker-compose.override.yml` (dev) is loaded automatically; `docker-compose.prod.yml` is for prod (set `COMPOSE_FILE` in `.env`, see `.env.example`). Helper scripts are in `docker-scripts/`.
+| Tool | What it shows |
+|---|---|
+| **Move preview** | Select a piece and see every square it can reach, with the pieces it can capture marked. |
+| **Attacker bubbles** | Green and red bubbles count how many of your pieces and theirs attack each square. |
+| **Pieces under attack** | Your threatened pieces, most urgent first: attackers vs defenders, and what you stand to lose. |
+| **Battle board** | Play out the captures on a square and see the board once the fight is over. |
 
-## Local development
+## Running it locally
 
 ```bash
-make help                   # list shortcuts (make dev, make rebuild-env, make logs, ...)
-make dev                    # build, start in background, follow logs
-
-# or call the scripts directly:
-docker-scripts/setup        # install Docker (Debian) and build images; --skip-install to just build
-docker-scripts/start        # start server, client, db
-docker-scripts/migrate      # run migrations (also: make | show)
+cp .env.example .env        # then set SECRET_KEY
+make dev                    # start everything
+make help                   # all shortcuts
 ```
 
-- Client (Quasar dev server): http://127.0.0.1:8007
-- API (Django): http://127.0.0.1:8008
+Then open http://127.0.0.1:8007. Running in development mode, checks and deploying: [DEVELOPMENT.md](DEVELOPMENT.md).
 
-## Social
+## Links
 
-- Blog: http://christian-revain-hall.com
 - GitHub: https://github.com/revainisdead
-- StackOverflow: https://stackoverflow.com/users/6207208/revainisdead
 - LinkedIn: https://linkedin.com/in/christianhall8
-- Twitter: https://twitter.com/revainisdead
 
 ## Contact
 
