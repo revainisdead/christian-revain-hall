@@ -19,7 +19,7 @@ const routes: RouteRecordRaw[] = [
     ],
   },
   {
-    // The public front page: what BlunderProof is, a demo board, pricing. Logged-out visitors land here.
+    // The public front page: what BlunderProof is, a demo board (pricing hidden for now). Logged-out visitors land here.
     path: '/welcome',
     component: () => import('layouts/BlankLayout.vue'),
     children: [
