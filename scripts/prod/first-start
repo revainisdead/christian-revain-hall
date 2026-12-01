@@ -1,45 +1,44 @@
 #!/bin/bash
-# First start of the new stack on the box: checks ports 80/443 are free, runs `make update`
-# (build, start, migrate), checks the client build and the site, offers a superuser.
-# Later deploys are just `make deploy` (git pull + make update).
+# The whole move from the old release to the current app, in one command:
+#   1. prepare-box   swap (low-memory fix), Compose v2, make, disk check        (old site still up)
+#   2. env           prod .env: SECRET_KEY, COMPOSE_FILE, PROD=1, DEBUG=false... (old site still up)
+#   3. build         the new images, so the downtime below is short          (old site still up)
+#   4. retire-old    dump the old database, remove the old stack             (site down from here)
+#   5. start-stack   start the new stack, migrate, check                       (site back, http)
+#   6. https         Let's Encrypt certificate + renewal cron                  (site on https)
+#
+# Every step is safe to re-run and skips what's done, so after a failure fix the cause and run
+# this again. Destructive steps (in retire-old) still ask first. Run scripts/prod/inventory
+# beforehand to see what's on the box.
 #   scripts/prod/first-start
 
 source "$(dirname "$0")/lib"
+here="$(dirname "$0")"
+
+step() { printf '\n\033[1;35m######## %s\033[0m\n' "$*"; }
+
+step "1/6 prepare the box"
+"$here/prepare-box"
+
+step "2/6 prod .env"
+"$here/env"
 require_prod_env
 
-say "Ports 80 / 443 free?"
-busy=$(sudo ss -ltnp '( sport = :80 or sport = :443 )' | tail -n +2 || true)
-if [ -n "$busy" ] && ! docker compose ps -q nginx 2>/dev/null | grep -q .; then
-    echo "$busy"
-    die "something else holds 80/443 (old stack or a host nginx/apache). Run scripts/prod/retire-old, or stop that service."
-fi
-ok "yes"
+step "3/6 build the new images (the old site keeps running)"
+./docker-scripts/setup --skip-install --skip-db
 
-# Build, start on the new images, migrate: the same `make update` every later deploy runs
-# (via `make deploy`). `up -d` waits for the one-shot client build before starting nginx.
-# The server runs as UID (1000) and collectstatic writes into the static volume. A volume Docker
-# creates is root-owned, so create it and hand it to that uid first (no-op once it's right).
-say "Static volume owned by the server user"
-uid=$(env_get UID); uid=${uid:-1000}
-docker volume create christian-hall_static-volume >/dev/null
-docker run --rm -v christian-hall_static-volume:/v alpine chown "$uid:$uid" /v
-ok "christian-hall_static-volume -> uid $uid"
+step "4/6 retire the old release (the site goes down here)"
+"$here/retire-old"
 
-say "Build, start, migrate (make update)"
-if ! make --no-print-directory update; then
-    docker compose logs --tail 40 client server db || true
-    die "make update failed (logs above)"
+step "5/6 start the new stack"
+"$here/start-stack"
+
+step "6/6 HTTPS"
+if ! "$here/https"; then
+    warn "HTTPS isn't set up yet; the site runs, but http redirects to a self-signed certificate."
+    warn "Fix what's reported above, then run: make https"
+    exit 1
 fi
 
-client=$(docker compose ps -aq client)
-code=$(docker inspect -f '{{.State.ExitCode}}' "$client")
-[ "$code" = 0 ] || { docker compose logs --tail 40 client; die "client build exited $code"; }
-ok "client built into client/dist/spa"
-
-"$(dirname "$0")/check"
-
-if confirm "Create a Django superuser for /admin now?"; then
-    ./docker-scripts/manage -u
-fi
-
-say "Done. Next: scripts/prod/https (DNS must point at $ELASTIC_IP first)"
+step "Done: https://$DOMAIN is live"
+echo "  Later deploys: make deploy (git pull + rebuild + migrate), then make prod-check."

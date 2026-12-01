@@ -20,14 +20,13 @@ Each stage below works on its own. Stop at any stage for as long as you like.
 
 Before changing anything on the box:
 
-1. **Snapshot the EBS volume** (EC2 → Volumes → Create snapshot). This is the undo button for everything below.
-1. **Back up the Salt setup** (master/minion configs, states, pillar), which worked before and is worth keeping:
-   ```bash
-   ls /etc/salt /srv/salt /srv/pillar 2>/dev/null        # where it lives; is this box the master, a minion, or both?
-   sudo tar czf ~/salt-backup.tgz /etc/salt /srv/salt /srv/pillar
-   # then from your machine: scp ubuntu@3.132.194.70:~/salt-backup.tgz .
-   ```
-   Pillar data often holds secrets, so review it before anything goes into the repo. Salt manages *what's on a box* (packages, files, services); Terraform manages *which boxes and AWS resources exist*. They complement each other, so the Salt states can live on as `infra/salt/` (Stage 2.5).
+1. **Snapshot the EBS volume** (EC2 → Volumes → Create snapshot). This is the undo button for everything below. **Done 2026-12-01:** `blunderproof-backup1` (30 GB volume).
+1. **Salt setup: backed up (2026-12-01).** The `/etc/salt` configs, states, pillar files and the rest are in the `saltstates` repo. Three things to confirm once:
+   - **Is the box's copy committed?** `~/saltstates` on the box was last committed 2021-09-13. `git -C ~/saltstates status` should be clean (inventory now shows a dirty count per checkout).
+   - **Pillar secrets:** the repo has real pillar data, so it must stay **private**.
+   - **Not needed:** `/etc/salt/pki` (master/minion keys) is regenerated on a new box (re-accept the minion keys). The minion cache under `/var/cache/salt` rebuilds itself.
+
+   Salt manages *what's on a box* (packages, files, services); Terraform manages *which boxes and AWS resources exist*. They complement each other, so the states can come back later (Stage 2.5).
 2. Write down what's there:
    ```bash
    cat /etc/os-release              # OS + version
@@ -127,8 +126,10 @@ Both have to resolve before certbot can issue the certificate for both names.
 
 ## Stage 2.5: Bring Salt back (optional)
 
-Put the sanitized Salt states in `infra/salt/` (secrets stay in pillar files that aren't committed, or in SSM). Have them describe the box: Docker + Compose plugin, swap, unattended-upgrades, the deploy user, cron jobs (cert renewal, backups). Then a rebuilt box is `salt-call --local state.apply` away, which is a natural step before Terraform.
-
+The states, pillar and configs already live in the private `saltstates` repo, so they stay there rather than moving into this one. When it's time:
+- Update the states to describe today's box: Docker + Compose plugin, swap, `make`, unattended-upgrades, the deploy user, cron jobs (cert renewal, backups).
+- Have them run `scripts/prod/first-start` (or `make deploy`) for the app itself.
+- Then a rebuilt box is `salt-call --local state.apply` away, which is a natural step before Terraform (Stage 5/6, `user_data` can do the first `salt-call`).
 
 ### Hardening
 
@@ -187,6 +188,6 @@ With everything in code:
 ## Decisions
 
 - DNS is at GoDaddy; it stays there for now (Route 53 is optional at Stage 5).
-- The old box's Salt setup gets backed up in Stage 0 and may come back as `infra/salt/`.
+- The Salt setup is backed up in the private `saltstates` repo (2026-12-01) and stays there; Stage 2.5 updates it.
 - `www` 301-redirects to `christian-revain-hall.com`.
 - HTTPS via Let's Encrypt (free).

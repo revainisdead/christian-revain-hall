@@ -38,15 +38,27 @@ The new stack publishes only nginx (80/443). Django and Postgres stay on the int
 | `christian-hall_static-volume` | yes (Django `collectstatic`) | Reused. Old files stay in it alongside the new ones (harmless). Clean up later if wanted. |
 | `christian-hall_build-volume` | no | Old React build. Delete after the move. |
 | `christian-hall_python-packages` | no | Old pip volume. Delete after the move. |
-| `16016c24…` (anonymous) | no | Unknown. Possibly the old Postgres data (see below). Keep until the move is checked. |
+| `16016c24…` (anonymous) | no | **The old Postgres data** (see below). Copied to `christian-hall_db-volume-react` by `retire-old`. Keep until the move is checked. |
 
 There is no `christian-hall_client-node-modules` volume yet. The new stack creates it.
 
-## Old database
+## Old database (found by the second inventory run)
 
-- The inventory's Postgres version check found **no `PG_VERSION` in `christian-hall_db-volume`**, so the old data may be in the anonymous volume, or at a `PGDATA` path deeper than the search went. The fixed `inventory` now prints the db container's `PGDATA`, its Postgres version and its mounts, and searches every volume. **Re-run it before `retire-old`** to see where the data really is.
-- The dump in `retire-old` (`pg_dumpall` from the running container) works wherever the data lives. That dump is the backup that matters.
-- The old data is test-only, so the new stack starts with a fresh database.
+| | |
+|---|---|
+| Container | `christian-revain-hall_db_1`, Postgres **15.3** |
+| `PGDATA` | `/var/lib/postgresql/data/pgdata` |
+| Where the data really is | **the anonymous volume `16016c24…`**, mounted at `/var/lib/postgresql/data` |
+| `christian-hall_db-volume` | mounted at `/var/lib/postgresql/docker/pgdata`, a path Postgres never uses, so it holds no data |
+| Networks | `crh-net` already exists on `172.32.0.0/16` (old stack). `retire-old` removes it and the new stack recreates it. |
+
+What `retire-old` does with this:
+- `pg_dumpall` from the running container, to `~/backups/`. This is the backup that matters.
+- Copies the volume that holds `PGDATA`, the anonymous one, to `christian-hall_db-volume-react`.
+- Removes `christian-hall_db-volume`, so the new stack starts empty.
+- Leaves the anonymous volume itself in place. Delete it after the move is checked.
+
+The old data is test-only. The new stack (postgres:15.2) starts with a fresh database.
 
 ## Ports
 
@@ -66,10 +78,36 @@ Only 80 is listening (old nginx). 443 is free until `make https`.
 
 There's no `.dockerenv` in the checkout.
 
+## Security group (checked 2026-12-01)
+
+`sg-088aaeb37706e03d5` (`launch-wizard-1`), inbound rules:
+
+| Port range | Source | Description | Verdict |
+|---|---|---|---|
+| All (type: All ICMP - IPv4) | home IP (`/32`) | Allow Ping | Fine. ICMP has no ports; "All" in the port column means all ICMP types, not all ports. Could be narrowed to Echo Request (ping only), not worth it for a single IP. |
+| 80 | `0.0.0.0/0` | – | Keep: certbot's domain check and the redirect to https. Add a description (`HTTP`). |
+| 443 | `0.0.0.0/0` | HTTPS Rule | Keep: the site. |
+| 22 | home IP (`/32`) | Allow SSH | Keep. If your home IP changes, update it (EC2 → Security group → Edit → My IP). |
+| 22 | `3.16.146.0/29` | EC2 Connect | Keep: browser access, and the fallback when your home IP changes. |
+| 4505–4506 | home IP (`/32`) | Allow Salt minions to connect | **Remove** unless this box is a Salt master again. Only your IP can reach it, so it's low risk. |
+| 8000 | `0.0.0.0/0` | Open 8000 | **Remove.** Nothing uses 8000: the old server is on 8004, and the new stack publishes only 80/443. |
+
+No IPv6 rules (the instance has no IPv6 address). Ports 8004 and 32770 (the old Django and Postgres) aren't open to anyone.
+
 ## Follow-ups (after the move)
 
-- [ ] Security group: no inbound rules for 8004 or 32770 (and once the old containers are gone, nothing is listening there anyway).
-- [ ] Remove the leftovers: `docker rm crazy_fermat`, and the volumes `christian-hall_build-volume`, `christian-hall_python-packages` and the anonymous one, once the move is checked. Then `docker image prune`.
-- [ ] Remove the old `docker-compose` v1 (`sudo rm $(which docker-compose)` or the apt/pip package it came from) so nothing uses it by accident.
-- [ ] Plan the Ubuntu upgrade (20.04 → 22.04/24.04), or a replacement box (deploy plan, Stage 6).
-- [ ] Remove `CLIENT_SECRET` from `.env`.
+`scripts/prod/post_deploy_cleanup`, once the new site has run fine for a few days. It refuses unless `scripts/prod/check` passes, asks before each step, and does:
+- [ ] Docker log rotation (`/etc/docker/daemon.json`: 10 MB × 3 per container), then recreates db, server and nginx on it
+- [ ] Removes leftover stopped containers (`crazy_fermat`)
+- [ ] Removes old volumes: `christian-hall_build-volume`, `christian-hall_python-packages`, `christian-hall_db-volume-react`, and the dangling anonymous `16016c24…`
+- [ ] Prunes dangling images, and optionally the build cache
+- [ ] Shrinks the journal to 200 MB and clears the apt cache
+- [ ] Then: a fresh EBS snapshot, and delete `blunderproof-backup1` and `backup-crh-increase-volume`
+
+By hand:
+- [ ] Security group (table above): remove 8000 and 4505–4506
+- [ ] Remove the old `docker-compose` v1 so nothing uses it by accident
+- [ ] Remove `CLIENT_SECRET` from `.env`
+- [ ] Plan the Ubuntu upgrade (20.04 → 22.04/24.04), or a replacement box (deploy plan, Stage 6)
+
+The prod compose file now has `restart: unless-stopped` on db, server and nginx (added 2026-12-01), so the site comes back by itself after a reboot.

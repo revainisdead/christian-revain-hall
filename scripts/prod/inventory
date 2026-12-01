@@ -53,6 +53,7 @@ find ~ -maxdepth 3 -name .git -type d 2>/dev/null | while read -r g; do
     echo "  $d"
     echo "    branch: $(git -C "$d" rev-parse --abbrev-ref HEAD)  last: $(git -C "$d" log -1 --format='%h %ci %s')"
     echo "    remote: $(git -C "$d" remote get-url origin 2>/dev/null || echo none)"
+    echo "    uncommitted changes: $(git -C "$d" status --porcelain 2>/dev/null | wc -l) file(s)"
     for f in .env .dockerenv; do
         # key names only, never values. (`if`, not `&&`: a false test as the loop's last command
         # would fail the pipeline and stop the script under set -e + pipefail.)

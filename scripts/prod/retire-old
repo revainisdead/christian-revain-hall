@@ -3,13 +3,16 @@
 #   1. pg_dumpall the old database to ~/backups/ (required: stops if there's nothing to dump,
 #      unless you confirm), and record where its data lived
 #   2. stop and remove the old containers (volumes are kept)
-#   3. copy christian-hall_db-volume to christian-hall_db-volume-react, then remove it
+#   3. copy the volume that held PGDATA (on this box an anonymous one) to
+#      christian-hall_db-volume-react, then remove christian-hall_db-volume
 #   4. remove volumes the new stack must create fresh: client node_modules, and static
 #      (root-owned from the old stack; the new server runs as uid 1000; collectstatic refills it)
 #   5. remove the old compose networks (and crh-net) so the new stack recreates them
 #   6. delete client/build/ (the React build output; the new client builds to client/dist/spa)
-#   7. offer to prune unused images (frees disk for the new build)
-# Asks before each destructive step (-y to skip the questions). Safe to re-run.
+#   7. remove the old containers' images (frees disk; the new build's images are never touched)
+# Exits 0 without changes if already retired (christian-hall_db-volume-react exists, or the db
+# already has the new schema).
+# Asks before each destructive step (-y to skip the questions).
 #   scripts/prod/retire-old
 
 source "$(dirname "$0")/lib"
@@ -18,6 +21,12 @@ source "$(dirname "$0")/lib"
 docker info >/dev/null 2>&1 || die "can't talk to docker (in the docker group? try 'newgrp docker')"
 
 PROJECT=$(basename "$ROOT")
+
+# Already retired? Step 3 creates $OLD_DB_VOLUME, so its existence means this ran before.
+if docker volume inspect "$OLD_DB_VOLUME" >/dev/null 2>&1; then
+    ok "$OLD_DB_VOLUME exists: the old release was already retired. Nothing to do."
+    exit 0
+fi
 STATIC_VOLUME=christian-hall_static-volume
 
 # The old db container, running or not: by compose labels, else by the db volume, else by port.
@@ -35,8 +44,10 @@ if [ -n "$db" ]; then
 
     # Re-run guard: the new schema (accounts_bpuser) means this is the new stack's database.
     has_new=$(psql_in "$db" "select to_regclass('public.accounts_bpuser')" 2>/dev/null | tr -d '[:space:]' || true)
-    [ "$has_new" = accounts_bpuser ] \
-        && die "$(docker inspect -f '{{.Name}}' "$db") already has the new schema (accounts_bpuser); nothing to retire."
+    if [ "$has_new" = accounts_bpuser ]; then
+        ok "$(docker inspect -f '{{.Name}}' "$db") already has the new schema (accounts_bpuser); nothing to retire."
+        exit 0
+    fi
 fi
 
 # --- 1. dump ---
@@ -51,6 +62,18 @@ if [ -n "$db" ]; then
         docker inspect -f '{{range .Mounts}}{{.Type}} {{if .Name}}{{.Name}}{{else}}{{.Source}}{{end}} -> {{.Destination}}{{println}}{{end}}' "$db"
     } > "$mounts"
     sed 's/^/  /' "$mounts"
+
+    # The volume that actually holds PGDATA: the mount whose destination is the longest prefix
+    # of PGDATA. (On this box it's an anonymous volume, not christian-hall_db-volume.)
+    pgdata=$(docker exec "$db" sh -c 'echo ${PGDATA:-/var/lib/postgresql/data}')
+    data_volume= best=0
+    while read -r vname dest; do
+        [ -n "$vname" ] || continue
+        case "$pgdata/" in "$dest"/*)
+            if [ "${#dest}" -gt "$best" ]; then best=${#dest}; data_volume=$vname; fi ;;
+        esac
+    done < <(docker inspect -f '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{.Destination}}{{println}}{{end}}{{end}}' "$db")
+    [ -n "$data_volume" ] && ok "PGDATA ($pgdata) is in volume $data_volume"
     ok "where the data lived is saved in $mounts (an anonymous volume listed there survives the removal below)"
 
     out=~/backups/old-prod-$(date +%F-%H%M).sql.gz
@@ -81,6 +104,8 @@ projects=$(for c in $old; do docker inspect -f '{{index .Config.Labels "com.dock
 for p in $projects; do old="$old $(docker ps -aq --filter label=com.docker.compose.project="$p")"; done
 old=$(echo "$old" | tr ' ' '\n' | grep -v '^$' | sort -u || true)
 
+old_images=$(for c in $old; do docker inspect -f '{{.Image}}' "$c"; done | sort -u || true)
+
 if [ -n "$old" ]; then
     say "Old containers (projects: ${projects:-none})"
     for c in $old; do docker ps -a --filter id="$c" --format '  {{.Names}}  {{.Image}}  {{.Status}}'; done
@@ -95,26 +120,30 @@ else
     ok "no old containers"
 fi
 
-# --- 3. move the old database aside ---
-if docker volume inspect "$DB_VOLUME" >/dev/null 2>&1; then
-    say "Move $DB_VOLUME -> $OLD_DB_VOLUME"
-    if docker volume inspect "$OLD_DB_VOLUME" >/dev/null 2>&1; then
-        die "$OLD_DB_VOLUME already exists. Check it, then remove $DB_VOLUME by hand if it's a stale copy."
-    fi
+# --- 3. set the old database files aside ---
+# Copy the volume that held PGDATA (found in step 1) to $OLD_DB_VOLUME, then remove
+# $DB_VOLUME so the new stack creates it empty. The source volume itself is left in place.
+src=${data_volume:-}
+if [ -z "$src" ] && docker volume inspect "$DB_VOLUME" >/dev/null 2>&1; then src=$DB_VOLUME; fi
+if [ -n "$src" ]; then
+    say "Copy the old database files: $src -> $OLD_DB_VOLUME"
     docker volume create "$OLD_DB_VOLUME" >/dev/null
-    docker run --rm -v "$DB_VOLUME":/from:ro -v "$OLD_DB_VOLUME":/to alpine sh -c 'cp -a /from/. /to/'
-    a=$(docker run --rm -v "$DB_VOLUME":/v:ro alpine sh -c 'find /v | wc -l')
+    docker run --rm -v "$src":/from:ro -v "$OLD_DB_VOLUME":/to alpine sh -c 'cp -a /from/. /to/'
+    a=$(docker run --rm -v "$src":/v:ro alpine sh -c 'find /v | wc -l')
     b=$(docker run --rm -v "$OLD_DB_VOLUME":/v:ro alpine sh -c 'find /v | wc -l')
-    [ "$a" = "$b" ] || die "copy mismatch ($a vs $b files); $DB_VOLUME left in place"
+    if [ "$a" != "$b" ]; then
+        docker volume rm "$OLD_DB_VOLUME" >/dev/null
+        die "copy mismatch ($a vs $b files); nothing removed"
+    fi
     ok "copied $a files"
+fi
+if docker volume inspect "$DB_VOLUME" >/dev/null 2>&1; then
     if confirm "Remove $DB_VOLUME so the new stack starts on an empty database?"; then
         docker volume rm "$DB_VOLUME" >/dev/null
-        ok "removed (its files stay in $OLD_DB_VOLUME)"
+        ok "removed $DB_VOLUME"
     else
-        die "$DB_VOLUME kept; the new stack can't start on the old database. Re-run when ready."
+        die "$DB_VOLUME kept; the new stack can't start on it. Re-run when ready."
     fi
-else
-    ok "$DB_VOLUME doesn't exist; the new stack will create it"
 fi
 
 # --- 4. volumes the new stack must create fresh ---
@@ -146,11 +175,16 @@ if [ -d client/build ]; then
     if confirm "Delete client/build/?"; then rm -rf client/build && ok "deleted"; fi
 fi
 
-# --- 7. disk ---
-say "Disk"
-df -h / | tail -n 1
-if confirm "Prune unused images (the old stack's) to free disk for the new build?"; then
-    docker image prune -af | tail -n 1
+# --- 7. old images (only the ones the removed containers used; never the new build) ---
+if [ -n "${old_images:-}" ]; then
+    say "Old images"
+    for i in $old_images; do docker image inspect -f '  {{index .RepoTags 0}}  {{.Size}}' "$i" 2>/dev/null || true; done
+    if confirm "Remove these old images to free disk?"; then
+        # shellcheck disable=SC2086  # one id per word
+        docker image rm $old_images >/dev/null 2>&1 || warn "some images are still in use; left in place"
+        ok "done"
+    fi
 fi
+df -h / | tail -n 1
 
-say "Done. Next: scripts/prod/prepare-box"
+say "Old release retired."

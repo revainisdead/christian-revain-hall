@@ -36,4 +36,4 @@ else
     ok "${avail_gb} GB free"
 fi
 
-say "Done. Next: scripts/prod/env"
+say "Box ready."
