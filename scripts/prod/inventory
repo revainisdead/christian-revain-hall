@@ -23,16 +23,29 @@ docker ps -a --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}\t{{
 say "Volumes"
 docker volume ls
 
+say "Networks (the new stack wants crh-net on 172.32.0.0/16)"
+for n in $(docker network ls -q); do
+    docker network inspect -f '  {{.Name}}  {{range .IPAM.Config}}{{.Subnet}} {{end}}' "$n"
+done
+
 say "Ports 80 / 443"
 sudo ss -ltnp '( sport = :80 or sport = :443 )' || true
 
-say "Postgres version in $DB_VOLUME"
-if docker volume inspect "$DB_VOLUME" >/dev/null 2>&1; then
-    docker run --rm -v "$DB_VOLUME":/v:ro alpine sh -c 'find /v -maxdepth 3 -name PG_VERSION -exec sh -c "echo {}: \$(cat {})" \;'
-    echo "  (the new stack uses postgres:15.2)"
-else
-    ok "volume doesn't exist (nothing to retire)"
+say "Postgres data: where the db container keeps it, and which version"
+db=$(docker ps -q --filter volume="$DB_VOLUME" | head -n 1)
+[ -n "$db" ] || db=$(docker ps -q --filter expose=5432 | head -n 1)
+if [ -n "$db" ]; then
+    echo "  container: $(docker inspect -f '{{.Name}}' "$db")"
+    echo "  PGDATA:    $(docker exec "$db" sh -c 'echo ${PGDATA:-/var/lib/postgresql/data (default)}')"
+    echo "  server:    $(docker exec "$db" sh -c 'postgres --version' 2>/dev/null || echo unknown)"
+    echo "  mounts:"
+    docker inspect -f '{{range .Mounts}}    {{if .Name}}{{.Name}}{{else}}{{.Source}}{{end}} -> {{.Destination}}{{println}}{{end}}' "$db"
 fi
+for v in $(docker volume ls -q); do
+    found=$(docker run --rm -v "$v":/v:ro alpine sh -c 'find /v -maxdepth 4 -name PG_VERSION | grep -v /base/ | while read -r f; do echo "$f = $(cat "$f")"; done' 2>/dev/null || true)
+    if [ -n "$found" ]; then echo "  volume $v:"; echo "$found" | sed 's/^/    /'; fi
+done
+echo "  (the new stack uses postgres:15.2, data in $DB_VOLUME)"
 
 say "Git checkouts under ~"
 find ~ -maxdepth 3 -name .git -type d 2>/dev/null | while read -r g; do
@@ -41,8 +54,11 @@ find ~ -maxdepth 3 -name .git -type d 2>/dev/null | while read -r g; do
     echo "    branch: $(git -C "$d" rev-parse --abbrev-ref HEAD)  last: $(git -C "$d" log -1 --format='%h %ci %s')"
     echo "    remote: $(git -C "$d" remote get-url origin 2>/dev/null || echo none)"
     for f in .env .dockerenv; do
-        # key names only, never values
-        [ -f "$d/$f" ] && echo "    $f keys: $(cut -d= -f1 "$d/$f" | grep -v '^#' | tr '\n' ' ')"
+        # key names only, never values. (`if`, not `&&`: a false test as the loop's last command
+        # would fail the pipeline and stop the script under set -e + pipefail.)
+        if [ -f "$d/$f" ]; then
+            echo "    $f keys: $(cut -d= -f1 "$d/$f" | grep -v '^#' | tr '\n' ' ')"
+        fi
     done
 done
 

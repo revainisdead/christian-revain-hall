@@ -20,6 +20,7 @@ BlunderProof must never be usable for assistance during a live game (Chess.com, 
 - `plans/prod-risks-plan.md`: production checklist: bots and scraping, keeping AWS costs low until traffic, bot-engine CPU, common Terraform failures, by deploy stage.
 - `plans/deploy-plan.md`: run on the existing EC2 box with the docker-scripts, then HTTPS, backups, push-to-deploy, CI-built images, and Terraform (import first, replace later).
 - `plans/prod-update-plan.md`: the one-time move of the prod box from the old React release to the current app (shared db volume name, Compose v2, swap, first `make dev` + migrate), then `make deploy` from then on. Each step is a script in `scripts/prod/` (`inventory`, `retire-old`, `prepare-box`, `env`, `first-start`, `check`, `https`; shared helpers in `lib`), so nothing is pasted into the box's terminal. `scripts/ssh-prod` connects from WSL.
+- `plans/prod-report.md`: the prod box as found on 2026-12-01 (OS, memory, the old v1 containers and their public ports, volumes, `.env` keys) and follow-ups after the move.
 
 ## Layout
 

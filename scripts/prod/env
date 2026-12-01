@@ -12,6 +12,7 @@ source "$(dirname "$0")/lib"
 
 if [ -f .env ]; then
     cp .env ".env.bak-$(date +%F-%H%M%S)"
+    chmod 600 .env.bak-* 2>/dev/null || true
     ok "backed up .env"
 fi
 touch .env
@@ -21,7 +22,8 @@ chmod 600 .env
 set_key() {
     local tmp
     tmp=$(mktemp)
-    awk -v k="$1" -v v="$2" -F= '
+    K="$1" V="$2" awk -F= '
+        BEGIN { k = ENVIRON["K"]; v = ENVIRON["V"] }   # ENVIRON: values used as-is (awk -v would expand backslashes)
         $1 == k { if (!done) print k "=" v; done = 1; next }
         { print }
         END { if (!done) print k "=" v }
@@ -31,13 +33,18 @@ set_key() {
     echo "  $1"
 }
 
-# ask KEY "prompt": keep .env value, else take it from the environment, else ask.
+# ask KEY "prompt": take it from the environment, else keep the .env value, else ask.
 ask() {
     local cur="${!1:-$(env_get "$1")}"
     if [ -z "$cur" ] && [ -t 0 ]; then read -r -p "  $2: " cur; fi
     printf '%s' "$cur"
 }
 
+# Older .env files call it CLIENT_ID; settings.py reads GOOGLE_CLIENT_ID.
+if [ -z "${GOOGLE_CLIENT_ID:-}" ] && [ -z "$(env_get GOOGLE_CLIENT_ID)" ] && [ -n "$(env_get CLIENT_ID)" ]; then
+    GOOGLE_CLIENT_ID=$(env_get CLIENT_ID)
+    ok "using CLIENT_ID from .env as GOOGLE_CLIENT_ID"
+fi
 google=$(ask GOOGLE_CLIENT_ID "Google OAuth client ID (Enter to skip; sign-in shows 'not set up')")
 email=$(ask LETSENCRYPT_EMAIL "Email for Let's Encrypt expiry notices")
 
@@ -65,7 +72,7 @@ set_key UID "$(env_get UID | grep . || id -u)"
 
 # The old release read .dockerenv. List its keys (names only) that the new .env doesn't have.
 if [ -f .dockerenv ]; then
-    missing=$(cut -d= -f1 .dockerenv | grep -v -e '^#' -e '^$' | while read -r k; do grep -q "^$k=" .env || echo "$k"; done | tr '\n' ' ')
+    missing=$(cut -d= -f1 .dockerenv | { grep -v -e '^#' -e '^$' || true; } | while read -r k; do grep -q "^$k=" .env || echo "$k"; done | tr '\n' ' ')
     [ -n "$missing" ] && warn ".dockerenv has keys not in .env (old release; probably unneeded): $missing"
 fi
 
