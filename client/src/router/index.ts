@@ -43,12 +43,13 @@ export default route(function ({ store }) {
     if (to.meta.public) {
       return to.name === 'login' && auth.isLoggedIn ? { name: 'home' } : true;
     }
-    if (!auth.isLoggedIn) {
+    if (!auth.isLoggedIn && !auth.isGuest) {
       // Opening the site lands on the front page; deeper links go to sign-in and come back.
       return to.name === 'home' ? { name: 'landing' } : { name: 'login', query: { next: to.fullPath } };
     }
-    // Everyone accepts the current fair-play policy before using the app.
-    const accepted = auth.user?.fair_play_accepted;
+    // Everyone accepts the current fair-play policy before using the app. Guests too (kept for
+    // the tab, not on the server).
+    const accepted = auth.isGuest ? auth.guestFairPlayAccepted : auth.user?.fair_play_accepted;
     if (!accepted && to.name !== 'fair-play') {
       return { name: 'fair-play', query: { next: to.fullPath } };
     }

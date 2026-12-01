@@ -27,7 +27,7 @@ BlunderProof must never be usable for assistance during a live game (Chess.com, 
 ## Layout
 
 - `client/`: Quasar app (Vite, TypeScript, `<script setup>`)
-  - `src/pages/LoginPage.vue` (`/#/login`): a dev-only username/password box (shown when the server's `PASSWORD_LOGIN_ENABLED`) and a Google sign-in box (Google Identity Services, when `GOOGLE_CLIENT_ID` is set). The page reads both from `GET /api/auth/config/`.
+  - `src/pages/LoginPage.vue` (`/#/login`): a dev-only username/password box (shown when the server's `PASSWORD_LOGIN_ENABLED`) and a Google sign-in box (Google Identity Services, when `GOOGLE_CLIENT_ID` is set). The page reads both from `GET /api/auth/config/`. Temporarily also **Continue as guest** (`ENABLE_GUEST_MODE`, on by default in builds until Google sign-in works in prod): the board without an account, kept in `sessionStorage` for the tab only. Guests accept fair play too (also per tab); the server never sees them and its API still answers 401.
   - `src/router/index.ts`: a guard sends logged-out users who open the site (`/`) to the front page (`/#/welcome`) and deeper links to `/login`. Routes are login-only unless `meta.public`.
   - `src/pages/LandingPage.vue` (`/#/welcome`, public): the front page for new visitors: pitch, a non-interactive demo board (`components/LandingDemoBoard.vue`, computed by the app's own preview and bubble code), the four tools, a $5 pricing card (hidden by `SHOW_PRICING = false` until payment is built), and the fair-play line.
   - `src/stores/auth/index.ts`: Pinia auth store (`fetchMe`, `login`, `googleLogin`, `logout`); session cookies plus CSRF.
