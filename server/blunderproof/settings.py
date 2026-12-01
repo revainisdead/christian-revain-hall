@@ -105,7 +105,9 @@ WSGI_APPLICATION = "blunderproof.wsgi.application"
 
 # Database
 
-print("TEST DJ CONFIG", dj_database_url.config())
+if DEBUG:
+    # Dev only: the config includes the database password, so never print it in prod logs.
+    print("TEST DJ CONFIG", dj_database_url.config())
 DATABASES = {
     "default": dj_database_url.config(env="DATABASE_URL"),
 }

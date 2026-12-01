@@ -45,8 +45,8 @@ You can type the commands in an SSH session, or run them from WSL with `scripts/
 From then on: merge to `master`, then run `scripts/ssh-prod 'cd ~/blunderproof && make deploy && make prod-check'`.
 
 ### 0. Repo (your machine)
-- [ ] Remove the `TEST DJ CONFIG` print in `server/blunderproof/settings.py:108`. It writes the database password to the prod logs.
-- [ ] `make ci` and `make e2e` are green on `develop`.
+- [x] The `TEST DJ CONFIG` print in `server/blunderproof/settings.py` (it includes the database password) now runs only when `DEBUG` is on, so prod logs never get it.
+- [x] `make ci` (45 tests) and `make e2e` (43 passed, 1 skipped) are green on `develop` (2026-12-01).
 - [ ] Merge `develop` → `master` and push.
 - [ ] If the repo is private, step 2 needs a GitHub token or a deploy key on the box instead of the https clone.
 
