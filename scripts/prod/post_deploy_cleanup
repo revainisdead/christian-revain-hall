@@ -1,0 +1,114 @@
+#!/bin/bash
+# After the move, once the new site has run fine for a few days: free disk and stop logs from
+# piling up again. Refuses to run unless the new site passes scripts/prod/check.
+#   1. Docker log rotation (10 MB x 3 files per container), then recreate db/server/nginx on it
+#   2. leftover stopped containers that aren't part of this stack (e.g. hello-world)
+#   3. old volumes: build, python-packages, the old database copy, dangling anonymous ones
+#   4. dangling images and (optionally) the build cache
+#   5. host: journal down to 200 MB, apt cache
+# Asks before each step (-y to skip the questions). Safe to re-run.
+#   scripts/prod/post_deploy_cleanup
+#
+# Afterwards: take a fresh EBS snapshot, then delete blunderproof-backup1 and the old 8 GB one.
+
+source "$(dirname "$0")/lib"
+[ "${1:-}" = "-y" ] && ASSUME_YES=1
+require_prod_env
+
+PROJECT=$(basename "$ROOT")
+before=$(df -BM --output=used / | tail -n 1 | tr -dc '0-9')
+
+say "Is the new site healthy?"
+"$(dirname "$0")/check" || die "the new site isn't healthy; not deleting anything old"
+
+# --- 1. log rotation ---
+say "Docker log rotation"
+want='{"log-driver": "json-file", "log-opts": {"max-size": "10m", "max-file": "3"}}'
+current=$(sudo cat /etc/docker/daemon.json 2>/dev/null || echo '{}')
+merged=$(printf '%s' "$current" | python3 -c '
+import json, sys
+cfg = json.loads(sys.stdin.read() or "{}")
+want = json.loads(sys.argv[1])
+driver = cfg.get("log-driver", "json-file")
+if driver != "json-file":
+    sys.exit("log-driver is %s, not json-file; leaving it alone" % driver)
+cfg["log-driver"] = "json-file"
+cfg.setdefault("log-opts", {}).update({k: v for k, v in want["log-opts"].items() if k not in cfg.get("log-opts", {})})
+print(json.dumps(cfg, indent=2, sort_keys=True))
+' "$want") || { warn "skipped"; merged=; }
+
+if [ -n "$merged" ] && [ "$(printf '%s' "$current" | python3 -c 'import json,sys; print(json.dumps(json.loads(sys.stdin.read() or "{}"), indent=2, sort_keys=True))')" = "$merged" ]; then
+    ok "already set: $(echo "$merged" | tr -d '\n ')"
+elif [ -n "$merged" ]; then
+    echo "$merged" | sed 's/^/  /'
+    if confirm "Write /etc/docker/daemon.json and restart Docker? (site down for about a minute)"; then
+        [ -f /etc/docker/daemon.json ] && sudo cp /etc/docker/daemon.json "/etc/docker/daemon.json.bak-$(date +%F-%H%M%S)"
+        echo "$merged" | sudo tee /etc/docker/daemon.json >/dev/null
+        sudo systemctl restart docker
+        for _ in $(seq 30); do docker info >/dev/null 2>&1 && break; sleep 1; done
+        # Log settings apply to new containers only, so recreate the long-running ones.
+        # --no-deps: skip the one-shot client build (client/dist/spa is already there).
+        docker compose up -d --force-recreate --no-deps db server nginx
+        ok "log rotation on; db, server, nginx recreated"
+    fi
+fi
+
+# --- 2. leftover containers ---
+say "Stopped containers that aren't part of this stack"
+mine=$(docker ps -aq --filter label=com.docker.compose.project="$PROJECT" | sort)
+stray=$(docker ps -aq --filter status=exited --filter status=created | sort | comm -23 - <(echo "$mine") || true)
+if [ -n "$stray" ]; then
+    for c in $stray; do docker ps -a --filter id="$c" --format '  {{.Names}}  {{.Image}}  {{.Status}}'; done
+    # shellcheck disable=SC2086  # one id per word
+    confirm "Remove them?" && docker rm $stray >/dev/null && ok "removed"
+else
+    ok "none"
+fi
+
+# --- 3. old volumes ---
+say "Old volumes"
+size_of() { docker run --rm -v "$1":/v:ro alpine du -sh /v 2>/dev/null | cut -f1; }
+used_by() { docker ps -aq --filter volume="$1"; }
+candidates=$(
+    for v in christian-hall_build-volume christian-hall_python-packages "$OLD_DB_VOLUME"; do
+        docker volume inspect "$v" >/dev/null 2>&1 && echo "$v"
+    done
+    # dangling anonymous volumes (64 hex characters), e.g. the old database's real data
+    docker volume ls -q --filter dangling=true | grep -E '^[0-9a-f]{64}$' || true
+)
+if [ -n "$candidates" ]; then
+    for v in $candidates; do
+        if [ -n "$(used_by "$v")" ]; then warn "$v is in use; skipping"; continue; fi
+        note=""
+        [ "$v" = "$OLD_DB_VOLUME" ] && note=" (old database copy; the dump is in ~/backups/)"
+        echo "  $v  $(size_of "$v")$note"
+        confirm "Remove $v?" && docker volume rm "$v" >/dev/null && ok "removed $v"
+    done
+else
+    ok "none"
+fi
+ls ~/backups/old-prod-*.sql.gz >/dev/null 2>&1 \
+    && echo "  Old database dump(s) kept in ~/backups/. Copy them off the box if you want to keep them."
+
+# --- 4. images and build cache ---
+say "Images"
+docker image prune -f | tail -n 1
+if confirm "Also clear Docker's build cache? (the next deploy builds from scratch, slower once)"; then
+    docker builder prune -af | tail -n 1
+fi
+
+# --- 5. host ---
+say "Host logs and apt cache"
+if confirm "Shrink the system journal to 200 MB and clear the apt cache?"; then
+    sudo journalctl --vacuum-size=200M 2>&1 | tail -n 1
+    sudo apt-get clean
+    ok "done"
+fi
+
+after=$(df -BM --output=used / | tail -n 1 | tr -dc '0-9')
+say "Disk: freed $(( (before - after) / 1024 )) GB"
+df -h / | tail -n 1
+"$(dirname "$0")/check" >/dev/null && ok "site still healthy" || warn "site check failed after cleanup: scripts/prod/check"
+echo
+echo "Next: EC2 -> Volumes -> Create snapshot of the clean box. Once it's Completed, delete"
+echo "blunderproof-backup1 and backup-crh-increase-volume."

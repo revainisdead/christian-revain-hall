@@ -80,8 +80,18 @@ There's no `.dockerenv` in the checkout.
 
 ## Follow-ups (after the move)
 
-- [ ] Security group: no inbound rules for 8004 or 32770 (and once the old containers are gone, nothing is listening there anyway).
-- [ ] Remove the leftovers: `docker rm crazy_fermat`, and the volumes `christian-hall_build-volume`, `christian-hall_python-packages` and the anonymous one, once the move is checked. Then `docker image prune`.
-- [ ] Remove the old `docker-compose` v1 (`sudo rm $(which docker-compose)` or the apt/pip package it came from) so nothing uses it by accident.
-- [ ] Plan the Ubuntu upgrade (20.04 → 22.04/24.04), or a replacement box (deploy plan, Stage 6).
-- [ ] Remove `CLIENT_SECRET` from `.env`.
+`scripts/prod/post_deploy_cleanup`, once the new site has run fine for a few days. It refuses unless `scripts/prod/check` passes, asks before each step, and does:
+- [ ] Docker log rotation (`/etc/docker/daemon.json`: 10 MB × 3 per container), then recreates db, server and nginx on it
+- [ ] Removes leftover stopped containers (`crazy_fermat`)
+- [ ] Removes old volumes: `christian-hall_build-volume`, `christian-hall_python-packages`, `christian-hall_db-volume-react`, and the dangling anonymous `16016c24…`
+- [ ] Prunes dangling images, and optionally the build cache
+- [ ] Shrinks the journal to 200 MB and clears the apt cache
+- [ ] Then: a fresh EBS snapshot, and delete `blunderproof-backup1` and `backup-crh-increase-volume`
+
+By hand:
+- [ ] Security group: no inbound rules for 8004 or 32770
+- [ ] Remove the old `docker-compose` v1 so nothing uses it by accident
+- [ ] Remove `CLIENT_SECRET` from `.env`
+- [ ] Plan the Ubuntu upgrade (20.04 → 22.04/24.04), or a replacement box (deploy plan, Stage 6)
+
+The prod compose file now has `restart: unless-stopped` on db, server and nginx (added 2026-12-01), so the site comes back by itself after a reboot.

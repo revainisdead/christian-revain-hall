@@ -2,7 +2,11 @@
 # On the prod server put this in .env so plain commands use it:
 #   COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
 services:
+    # unless-stopped: come back by themselves after a reboot or a Docker restart.
+    db:
+        restart: unless-stopped
     server:
+        restart: unless-stopped
         # DEBUG comes from .env (scripts/prod/env writes DEBUG=false), not from here.
         command: sh -c "./manage.py collectstatic --noinput && gunicorn blunderproof.wsgi:application --bind 0.0.0.0:8001"
         # Reachable only from nginx on the internal network; never published on the host.
@@ -13,6 +17,7 @@ services:
         command: npm run build
         restart: "no"
     nginx:
+        restart: unless-stopped
         build:
             context: .
             dockerfile: dockerfiles/Dockerfile-nginx
