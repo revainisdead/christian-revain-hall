@@ -1,7 +1,8 @@
 # Base services shared by every environment. Not used on its own:
 #   dev:  docker compose up                      (auto-merges docker-compose.override.yml)
-#   prod: set COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml in the server's .env
-#         (or PROD=1 docker-scripts/<cmd> for a one-off)
+#   prod: docker-compose.prod.yml is standalone (COMPOSE_FILE=docker-compose.prod.yml in the
+#         box's .env). It copies the shared settings below; scripts/check-compose-sync keeps
+#         the copies in sync. Change both files together.
 #
 # Environment variables: each one is set in exactly one place.
 #   Here (compose `environment:`): DATABASE_URL (server); POSTGRES_USER/PASSWORD/DB, PGDATA (db).

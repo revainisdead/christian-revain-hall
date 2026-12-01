@@ -18,21 +18,6 @@ fi
 touch .env
 chmod 600 .env
 
-# set_key KEY VALUE: replace KEY's line, or append it.
-set_key() {
-    local tmp
-    tmp=$(mktemp)
-    K="$1" V="$2" awk -F= '
-        BEGIN { k = ENVIRON["K"]; v = ENVIRON["V"] }   # ENVIRON: values used as-is (awk -v would expand backslashes)
-        $1 == k { if (!done) print k "=" v; done = 1; next }
-        { print }
-        END { if (!done) print k "=" v }
-    ' .env > "$tmp"
-    cat "$tmp" > .env
-    rm -f "$tmp"
-    echo "  $1"
-}
-
 # ask KEY "prompt": take it from the environment, else keep the .env value, else ask.
 ask() {
     local cur="${!1:-$(env_get "$1")}"

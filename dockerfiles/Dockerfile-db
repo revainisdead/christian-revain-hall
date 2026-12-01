@@ -1,43 +1,12 @@
+# Postgres for BlunderProof. Login: `docker compose exec db psql -U crhall -d crhall`.
+#
+# Just the official image. It already ships every contrib extension (pg_trgm, hstore, citext, ...);
+# the app uses none, and no PostGIS. There used to be an apt-get step here (contrib, PostGIS, vim,
+# net-tools), but the PostgreSQL apt repository dropped Debian bullseye, so it no longer builds.
+# Keep the same base image: switching Debian releases (e.g. to bookworm) changes glibc collations,
+# which needs a REINDEX on existing databases.
 FROM postgres:15.2-bullseye
 
-USER root
-
-# Notes
-# Login to db: `psql -d crhall -U crhall`
-
-#RUN echo "deb http://archive.debian.org/debian stretch main" > /etc/apt/sources.list
-#RUN echo "deb-src http://archive.debian.org/debian stretch main" > /etc/apt/sources.list
-#RUN echo "deb http://archive.debian.org/debian stretch-backports main" > /etc/apt/sources.list
-#RUN echo "deb http://archive.debian.org/debian-security stretch/updates main" > /etc/apt/sources.list
-#RUN echo "deb-src http://archive.debian.org/debian-security stretch/updates main" > /etc/apt/sources.list
-
-RUN apt-get update && apt-get --yes install \
-    postgresql-contrib-15 \
-    postgresql-15-postgis-3 \
-    postgresql-15-postgis-3-scripts \
-    # netstat, etc.
-    net-tools \
-    vim \
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/*
-
-# Switch to user line to 'root' to get root access on bash connect (`docker-compose exec db bash`)
 USER postgres
 
-
-
-#RUN /etc/init.d/postgresql start
-#RUN psql --command "CREATE USER crhall WITH SUPERUSER PASSWORD 'crhall';"
-#RUN createdb -O crhall crhall
-#
-#RUN echo "host all  all     0.0.0.0/0 md5" >> /etc/postgresql/10/main/pg_hba.conf
-#
-#RUN echo "listen_addresses='*'" >> /etc/postgresql/10/main/postgresql.conf
-#
 EXPOSE 5432
-#
-## /var/lib/postgresql
-#
-#CMD ["/usr/lib/postgresql/10/bin/postgres", "-D", "/var/lib/postgresql/10/main", "-c", "config_file=/etc/postgresql/10/main/postgresql.conf"]
-
-# vim:set ft=dockerfile:

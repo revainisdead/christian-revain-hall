@@ -1,4 +1,17 @@
-# Production nginx: serves client/dist/spa, proxies Django, terminates TLS (Let's Encrypt).
+# Production nginx: serves the built client, proxies Django, terminates TLS (Let's Encrypt).
+# Built by GitHub Actions (.github/workflows/images.yml), never on the prod box.
+
+# Stage 1: build the Quasar client (dist/spa). Needs only client/.
+FROM node:20 AS client
+WORKDIR /app
+COPY client/package.json client/package-lock.json ./
+RUN npm ci
+COPY client/ ./
+# Prod build: no sample game (guest mode etc. come from the server at runtime).
+ENV ENABLE_SAMPLE_GAME_LOAD=false
+RUN npm run build
+
+# Stage 2: nginx with the built files.
 FROM nginx:1.28
 
 #RUN apk update && apk add bash
@@ -16,14 +29,5 @@ RUN rm /etc/nginx/conf.d/default.conf
 COPY nginx/nginx.conf /etc/nginx/conf.d/default.conf
 # Self-signed placeholder or Let's Encrypt cert link, on every container start.
 COPY --chmod=755 nginx/40-ssl-cert.sh /docker-entrypoint.d/40-ssl-cert.sh
+COPY --from=client /app/dist/spa /usr/share/nginx/html
 
-
-#USER node
-#WORKDIR /srv/app/client
-#RUN npm run build
-
-
-#USER root
-
-# start bash shell
-#RUN /bin/bash

@@ -49,7 +49,7 @@ The aim is to deploy with the same commands as dev, plus `PROD=1` (or `COMPOSE_F
 - [x] **Stop publishing internal ports in prod:**
   - **Postgres:** the base file publishes `"0:5432"`, a random host port on every interface. Move it to `docker-compose.override.yml` (dev only).
   - **gunicorn:** the prod override publishes `8001:8001`, which bypasses nginx. Use only `expose: [8001]`, so nginx (on the internal network) is the only way in.
-- [ ] **Low memory.** The prod `client` service runs `npm run build` on the box, which can run out of memory on a 2 GB instance. Add swap on the box (below), or build `dist/spa` elsewhere (Stage 4).
+- [x] **Low memory.** 2 GB swap added on the box (2026-12-01); since Stage 4 nothing builds there at all.
 - [x] **`make deploy`:** one command for the box: `git pull` + `make update` (rebuild, restart on the new images, migrate).
 
 ### On the box (first time)
@@ -70,7 +70,7 @@ git checkout master
 `.env` on the box (never committed):
 
 ```bash
-COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml   # plain commands = prod, no PROD=1 needed
+COMPOSE_FILE=docker-compose.prod.yml   # plain commands = prod (standalone file), no PROD=1 needed
 SECRET_KEY=<new random key, not the dev one>
 ALLOWED_HOSTS=christian-revain-hall.com,www.christian-revain-hall.com
 CSRF_TRUSTED_ORIGINS=https://christian-revain-hall.com,https://www.christian-revain-hall.com
@@ -133,27 +133,32 @@ The states, pillar and configs already live in the private `saltstates` repo, so
 
 ### Hardening
 
-- [ ] SSH: key-only, from your IP only. Or later, use **SSM Session Manager** and close port 22 entirely (needs an instance IAM role; this is a step toward Terraform).
+- [x] SSH: key-only, from your IP only (plus the EC2 Instance Connect range), checked 2026-12-01. Later: **SSM Session Manager** and close port 22 entirely (needs an instance IAM role; a step toward Terraform).
 - [ ] `unattended-upgrades` for OS security patches.
 - [ ] **Backups.** Either:
   - a nightly `pg_dump` from the db container to S3 via cron (`make backup-db`), or
   - EBS snapshots on a schedule (AWS Data Lifecycle Manager).
 
   Test a restore once.
-- [ ] Remove the `TEST DJ CONFIG` print from settings (it writes the database password to the logs).
+- [x] The `TEST DJ CONFIG` print (it includes the database password) only runs with `DEBUG` on.
 
 ## Stage 3: One-command deploys, then push-to-deploy
 
-1. `make deploy` on the box (Stage 1) is the whole deploy.
-2. A GitHub Actions `deploy.yml`, triggered on push to `master` once CI passes:
+1. [x] `make deploy` on the box is the whole deploy (since Stage 4: pull prebuilt images).
+2. [ ] A GitHub Actions `deploy.yml`, triggered on push to `master` once CI and the images are done:
    - It runs `make deploy` on the box over SSH. The key and host are stored as repo secrets, and the key is a deploy-only user.
    - It's the same command you'd run by hand, just triggered automatically.
 
-## Stage 4: Build in CI, the box only pulls
+## Stage 4: Build in CI, the box only pulls (built 2026-12-01)
 
-- CI builds the server image and the client `dist/spa`, then pushes the images to **GHCR** (free with GitHub).
-- The prod compose uses `image: ghcr.io/revainisdead/blunderproof-server:<sha>` instead of `build:`. nginx serves the pre-built client from its image.
-- The box no longer compiles anything: deploys are fast, the memory problem goes away, and rollback means deploying the previous tag.
+- [x] `.github/workflows/images.yml` builds `blunderproof-server`, `blunderproof-db` and `blunderproof-nginx` (with the built client inside, multi-stage `Dockerfile-nginx`). Pushes to **GHCR** on `master`, tagged with the commit's first 12 characters and `latest`. On `develop` and PRs it only builds, to catch broken Dockerfiles early.
+- [x] `docker-compose.prod.yml` is standalone (not stacked on the base, so dev's files stay as they were): `image:` with `${IMAGE_TAG}`, no builds, no code mounts, no client service. `scripts/check-compose-sync` (in the Scripts CI workflow) checks its copied settings still match the base.
+- [x] `make deploy` = `scripts/prod/deploy`: git pull, wait for that commit's images, set `IMAGE_TAG` in `.env`, pull, restart, migrate, check. Rollback: `scripts/prod/deploy --tag <12 chars>`.
+- [x] Guest mode moved to a runtime server setting (`GUEST_MODE_ENABLED`), since the client is no longer built on the box.
+- [ ] First deploy with it: make the three GHCR packages public (or `docker login ghcr.io` on the box with a read-only token), then `make deploy`.
+- [ ] Prune old image versions on GHCR now and then (or a cleanup workflow keeping the last ~10).
+
+The box no longer compiles anything: deploys take about a minute, the memory problem goes away, and the 2 GB box stays enough.
 
 ## Stage 5: Terraform, adopting what already exists
 

@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { mockAuthApi } from './mockApi';
 
-// Temporary guest mode (ENABLE_GUEST_MODE, on by default in builds while Google sign-in is set up).
+// Temporary guest mode (server GUEST_MODE_ENABLED; the mock API's config turns it on).
 test('a guest reaches the board after accepting fair play, and can leave', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 700 });
   await mockAuthApi(page, { loggedIn: false });

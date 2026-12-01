@@ -64,8 +64,8 @@
         </q-card>
       </div>
 
-      <!-- Temporary while Google sign-in is being set up (ENABLE_GUEST_MODE). -->
-      <div v-if="ENABLE_GUEST_MODE" class="column items-center q-gutter-y-xs">
+      <!-- Temporary while Google sign-in is being set up (server GUEST_MODE_ENABLED). -->
+      <div v-if="config?.guest_mode" class="column items-center q-gutter-y-xs">
         <q-btn
           outline
           color="primary"
@@ -91,7 +91,6 @@ import { computed, nextTick, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { isAxiosError } from 'axios';
 import { useAuthStore } from 'stores/auth';
-import { ENABLE_GUEST_MODE } from 'src/settings';
 
 interface GoogleCredentialResponse {
   credential: string;

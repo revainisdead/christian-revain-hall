@@ -65,7 +65,7 @@ Each key is replaced if it exists, or appended if not. Unrelated keys (`EDITOR`,
 
 | Key | Value |
 |---|---|
-| `COMPOSE_FILE` | `docker-compose.yml:docker-compose.prod.yml` |
+| `COMPOSE_FILE` | `docker-compose.prod.yml` (standalone; older boxes' stacked value is updated automatically) |
 | `PROD` | `1` |
 | `DEBUG` | `false` (only here; the compose files no longer set it) |
 | `SECRET_KEY` | generated (kept if already set) |

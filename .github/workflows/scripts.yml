@@ -5,11 +5,13 @@ on:
     branches: [master, develop]
     paths:
       - "scripts/**"
+      - "docker-compose*.yml"
       - ".github/workflows/scripts.yml"
   pull_request:
     branches: [master, develop]
     paths:
       - "scripts/**"
+      - "docker-compose*.yml"
       - ".github/workflows/scripts.yml"
   workflow_dispatch:
 
@@ -36,3 +38,6 @@ jobs:
       - name: ShellCheck (errors only)
         # -x follows `source "$(dirname "$0")/lib"`; -P tells it where lib lives.
         run: shellcheck --version && shellcheck -S error -x -P scripts/prod scripts/ssh-prod scripts/install-glow scripts/prod/*
+
+      - name: Prod compose file matches the base on shared settings
+        run: scripts/check-compose-sync

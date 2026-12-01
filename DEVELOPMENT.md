@@ -12,7 +12,7 @@ Everything runs in Docker; you only need Docker, `make` and git on your machine.
 | Server | Django 5.2 + Django REST Framework, python-chess for the rules, in `server/` |
 | Database | PostgreSQL |
 | Auth | Google sign-in (session cookies; JWT endpoints too). Username/password only in dev. |
-| Run | Docker Compose: `docker-compose.yml` (base) + `docker-compose.override.yml` (dev, loaded automatically) or `docker-compose.prod.yml` (prod, via `COMPOSE_FILE` in `.env`) |
+| Run | Docker Compose: dev is `docker-compose.yml` + `docker-compose.override.yml` (builds locally, loaded automatically); prod is `docker-compose.prod.yml` on its own (prebuilt images from GHCR, via `COMPOSE_FILE` in the box's `.env`) |
 
 ## Setup
 
@@ -32,7 +32,7 @@ make seed                   # dev superuser ($USER / password "a") + a demo game
 |---|---|
 | `make dev` | Build, start on the new images, follow logs |
 | `make up` / `make stop` | Start in the background / stop |
-| `make update` | Pull base images, rebuild, restart, migrate (keeps data) |
+| `make update` | Dev: pull base images, rebuild, restart, migrate (keeps data) |
 | `make logs` | Follow logs |
 | `make migrate` / `make makemigrations` | Apply / create migrations |
 | `make console` / `make shell` | Bash / Django shell in the server container |
@@ -58,10 +58,10 @@ These run inside the running containers. GitHub Actions runs the same on every p
 
 ## Deploying
 
-The prod box runs the same compose files, with `COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml` in its `.env`.
+The prod box builds nothing. On every push to `master`, GitHub Actions (`.github/workflows/images.yml`) builds the server, db and nginx images (the nginx one contains the built client) and pushes them to GHCR, tagged with the commit. The box runs the standalone prod compose file (`COMPOSE_FILE=docker-compose.prod.yml` in its `.env`) and pulls those images. That file copies some settings from `docker-compose.yml`; `scripts/check-compose-sync` checks they match (CI runs it too).
 
 ```bash
-make deploy                 # on the box: git pull + rebuild + restart + migrate
+make deploy                 # on the box: git pull + wait for that commit's images + pull + restart + migrate
 make prod-check             # containers up, site and API answering
 ```
 
@@ -69,6 +69,7 @@ make prod-check             # containers up, site and API answering
 |---|---|
 | New box, start to finish | `scripts/prod/first-start` ([plans/prod-update-plan.md](plans/prod-update-plan.md)) |
 | HTTPS (Let's Encrypt) | `make https` (certificate + renewal cron) |
+| Roll back | `scripts/prod/deploy --tag <first 12 characters of a commit>` |
 | Cleanup after a move | `scripts/prod/post_deploy_cleanup` |
 | SSH from WSL | `scripts/ssh-prod` |
 | What the box looks like | [plans/prod-report.md](plans/prod-report.md) |
