@@ -44,7 +44,7 @@ while [[ $# -gt 0 ]]; do
             echo
             echo "Environment Variables:"
             echo "  PROD=0              Force dev compose files (default: COMPOSE_FILE, else dev)"
-            echo "  PROD=1              Force prod: docker-compose.yml + docker-compose.prod.yml"
+            echo "  PROD=1              Force prod: docker-compose.prod.yml (standalone)"
             exit 0
             ;;
         *)
