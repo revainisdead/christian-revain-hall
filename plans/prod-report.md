@@ -1,0 +1,75 @@
+# Prod Report
+
+The prod box as found on 2026-12-01 (`scripts/prod/inventory`), before the move to the current app. Steps are in `prod-update-plan.md`. This file records what was there and what it means for those steps.
+
+## Box
+
+| | Found | Notes |
+|---|---|---|
+| OS | Ubuntu 20.04.2 LTS (focal) | **Out of standard support since April 2025** (no free security updates). Upgrade later; not part of this move. |
+| RAM | 1.9 GiB, about 1.1 GiB available | The old stack is still running |
+| Swap | **none** | The Quasar build can run out of memory. `prepare-box` adds 2 GB. |
+| Disk | 30 GB, 18 GB used, 12 GB free (60%) | Enough for the new images. Prune old images afterwards. |
+| Docker | 24.0.4 | |
+| Compose | v2.19.1 plugin, **and** v1.29.2 (`docker-compose`) | The scripts use v2. 2.19 doesn't support `ps --format` table templates (`check` was fixed for that). |
+| Docker group | `ubuntu` is a member | |
+
+## Running stack (the old release)
+
+Created by Compose **v1** (underscore names) from `/home/ubuntu/christian-revain-hall`, the same folder as the new checkout.
+
+| Container | State | Published ports | Notes |
+|---|---|---|---|
+| `christian-revain-hall_nginx_1` | Up 2 months | `0.0.0.0:80` | Port 80 only, no 443 |
+| `christian-revain-hall_server_1` | Up 2 months | **`0.0.0.0:8004`** | Django on every interface, bypassing nginx. Only safe while the security group blocks 8004. |
+| `christian-revain-hall_db_1` | Up 2 months | **`0.0.0.0:32770`** | **Postgres on every interface.** Only safe while the security group blocks it. |
+| `christian-revain-hall_client_1` | Exited (0) 2 months ago | | The old one-shot React build |
+| `crazy_fermat` | Exited | | `hello-world` test container, unrelated. Safe to remove. |
+
+The new stack publishes only nginx (80/443). Django and Postgres stay on the internal network.
+
+**Same folder, same project name.** The old containers bind-mount the checkout, and `git pull` has already put the new code under them. The old site is running on mixed files until `retire-old`, so run the steps back to back.
+
+## Volumes
+
+| Volume | Used by new stack | Plan |
+|---|---|---|
+| `christian-hall_db-volume` | yes (Postgres data) | `retire-old` copies it to `christian-hall_db-volume-react`, then removes it so the new database starts empty |
+| `christian-hall_static-volume` | yes (Django `collectstatic`) | Reused. Old files stay in it alongside the new ones (harmless). Clean up later if wanted. |
+| `christian-hall_build-volume` | no | Old React build. Delete after the move. |
+| `christian-hall_python-packages` | no | Old pip volume. Delete after the move. |
+| `16016c24…` (anonymous) | no | Unknown. Possibly the old Postgres data (see below). Keep until the move is checked. |
+
+There is no `christian-hall_client-node-modules` volume yet. The new stack creates it.
+
+## Old database
+
+- The inventory's Postgres version check found **no `PG_VERSION` in `christian-hall_db-volume`**, so the old data may be in the anonymous volume, or at a `PGDATA` path deeper than the search went. The fixed `inventory` now prints the db container's `PGDATA`, its Postgres version and its mounts, and searches every volume. **Re-run it before `retire-old`** to see where the data really is.
+- The dump in `retire-old` (`pg_dumpall` from the running container) works wherever the data lives. That dump is the backup that matters.
+- The old data is test-only, so the new stack starts with a fresh database.
+
+## Ports
+
+Only 80 is listening (old nginx). 443 is free until `make https`.
+
+## Checkouts and config
+
+| Path | Branch / last commit | Notes |
+|---|---|---|
+| `~/christian-revain-hall` | `master` @ `92f939e` (2026-12-01, merge of `develop`) | Live checkout. Untracked `client/build/` (old React output); `retire-old` offers to delete it. |
+| `~/saltstates` | `master` @ `d00ce89` (2021-09-13) | Salt states from the old setup (deploy plan, Stage 2.5) |
+
+`.env` keys (names only): `PROD DEBUG CLIENT_SECRET CLIENT_ID`.
+- No `SECRET_KEY` or `COMPOSE_FILE` yet. `scripts/prod/env` adds them and the other prod keys.
+- `CLIENT_ID` is the old name. Settings read `GOOGLE_CLIENT_ID`, so `env` copies `CLIENT_ID` over when `GOOGLE_CLIENT_ID` is missing.
+- `CLIENT_SECRET` isn't used: Google sign-in only verifies ID tokens, which needs no secret. Remove it from `.env`.
+
+There's no `.dockerenv` in the checkout.
+
+## Follow-ups (after the move)
+
+- [ ] Security group: no inbound rules for 8004 or 32770 (and once the old containers are gone, nothing is listening there anyway).
+- [ ] Remove the leftovers: `docker rm crazy_fermat`, and the volumes `christian-hall_build-volume`, `christian-hall_python-packages` and the anonymous one, once the move is checked. Then `docker image prune`.
+- [ ] Remove the old `docker-compose` v1 (`sudo rm $(which docker-compose)` or the apt/pip package it came from) so nothing uses it by accident.
+- [ ] Plan the Ubuntu upgrade (20.04 → 22.04/24.04), or a replacement box (deploy plan, Stage 6).
+- [ ] Remove `CLIENT_SECRET` from `.env`.

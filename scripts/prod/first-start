@@ -17,8 +17,19 @@ ok "yes"
 
 # Build, start on the new images, migrate: the same `make update` every later deploy runs
 # (via `make deploy`). `up -d` waits for the one-shot client build before starting nginx.
+# The server runs as UID (1000) and collectstatic writes into the static volume. A volume Docker
+# creates is root-owned, so create it and hand it to that uid first (no-op once it's right).
+say "Static volume owned by the server user"
+uid=$(env_get UID); uid=${uid:-1000}
+docker volume create christian-hall_static-volume >/dev/null
+docker run --rm -v christian-hall_static-volume:/v alpine chown "$uid:$uid" /v
+ok "christian-hall_static-volume -> uid $uid"
+
 say "Build, start, migrate (make update)"
-make --no-print-directory update
+if ! make --no-print-directory update; then
+    docker compose logs --tail 40 client server db || true
+    die "make update failed (logs above)"
+fi
 
 client=$(docker compose ps -aq client)
 code=$(docker inspect -f '{{.State.ExitCode}}' "$client")

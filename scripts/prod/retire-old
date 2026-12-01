@@ -1,10 +1,14 @@
 #!/bin/bash
 # Retire the old (React-era) release so the new stack starts on a fresh database:
-#   1. pg_dumpall the old database to ~/backups/
+#   1. pg_dumpall the old database to ~/backups/ (required: stops if there's nothing to dump,
+#      unless you confirm), and record where its data lived
 #   2. stop and remove the old containers (volumes are kept)
-#   3. copy the old db volume to christian-hall_db-volume-react, then remove christian-hall_db-volume
-#   4. remove the old client node_modules volume
-#   5. delete client/build/ (the React build output; the new client builds to client/dist/spa)
+#   3. copy christian-hall_db-volume to christian-hall_db-volume-react, then remove it
+#   4. remove volumes the new stack must create fresh: client node_modules, and static
+#      (root-owned from the old stack; the new server runs as uid 1000; collectstatic refills it)
+#   5. remove the old compose networks (and crh-net) so the new stack recreates them
+#   6. delete client/build/ (the React build output; the new client builds to client/dist/spa)
+#   7. offer to prune unused images (frees disk for the new build)
 # Asks before each destructive step (-y to skip the questions). Safe to re-run.
 #   scripts/prod/retire-old
 
@@ -13,35 +17,66 @@ source "$(dirname "$0")/lib"
 
 docker info >/dev/null 2>&1 || die "can't talk to docker (in the docker group? try 'newgrp docker')"
 
-# Re-run guard: if the database in $DB_VOLUME already has the new schema (accounts_bpuser),
-# it's the new stack's, and there's nothing old to retire. (Checked by schema, not by checkout
-# directory: the old release may be running from this same checkout.)
-db=$(docker ps -q --filter volume="$DB_VOLUME" | head -n 1)
+PROJECT=$(basename "$ROOT")
+STATIC_VOLUME=christian-hall_static-volume
+
+# The old db container, running or not: by compose labels, else by the db volume, else by port.
+db=$(docker ps -aq --filter label=com.docker.compose.project="$PROJECT" --filter label=com.docker.compose.service=db | head -n 1)
+[ -n "$db" ] || db=$(docker ps -aq --filter volume="$DB_VOLUME" | head -n 1)
+[ -n "$db" ] || db=$(docker ps -aq --filter expose=5432 | head -n 1)
+
+psql_in() {  # psql_in CONTAINER SQL
+    docker exec "$1" sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-${POSTGRES_USER:-postgres}}" -tAc "$0"' "$2"
+}
+
 if [ -n "$db" ]; then
-    has_new=$(docker exec "$db" sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-${POSTGRES_USER:-postgres}}" -tAc "select to_regclass('"'"'public.accounts_bpuser'"'"')"' 2>/dev/null || true)
-    [ "$(echo "$has_new" | tr -d '[:space:]')" = accounts_bpuser ] \
-        && die "$DB_VOLUME already has the new schema (accounts_bpuser); nothing to retire."
+    docker start "$db" >/dev/null
+    for _ in $(seq 30); do docker exec "$db" pg_isready -q -h 127.0.0.1 2>/dev/null && break; sleep 1; done
+
+    # Re-run guard: the new schema (accounts_bpuser) means this is the new stack's database.
+    has_new=$(psql_in "$db" "select to_regclass('public.accounts_bpuser')" 2>/dev/null | tr -d '[:space:]' || true)
+    [ "$has_new" = accounts_bpuser ] \
+        && die "$(docker inspect -f '{{.Name}}' "$db") already has the new schema (accounts_bpuser); nothing to retire."
 fi
 
 # --- 1. dump ---
-if docker volume inspect "$DB_VOLUME" >/dev/null 2>&1; then
-    db=$(docker ps -aq --filter volume="$DB_VOLUME" | head -n 1)
-    if [ -n "$db" ]; then
-        say "Dump old database (container $(docker inspect -f '{{.Name}}' "$db"))"
-        docker start "$db" >/dev/null
-        for _ in $(seq 30); do docker exec "$db" pg_isready -q 2>/dev/null && break; sleep 1; done
-        mkdir -p ~/backups
-        out=~/backups/old-prod-$(date +%F-%H%M).sql.gz
-        docker exec "$db" sh -c 'pg_dumpall -U "${POSTGRES_USER:-postgres}"' | gzip > "$out"
-        [ "$(gzip -dc "$out" | wc -c)" -gt 1000 ] || die "dump looks empty: $out"
-        ok "saved $out ($(du -h "$out" | cut -f1)). Copy it off the box: scp from your machine."
-    else
-        warn "no container uses $DB_VOLUME, so no live dump. The volume copy below still keeps the files."
+mkdir -p ~/backups
+if [ -n "$db" ]; then
+    name=$(docker inspect -f '{{.Name}}' "$db")
+    say "Dump old database ($name)"
+    mounts=~/backups/old-prod-db-mounts-$(date +%F-%H%M).txt
+    {
+        echo "container: $name"
+        echo "PGDATA: $(docker exec "$db" sh -c 'echo ${PGDATA:-/var/lib/postgresql/data}')"
+        docker inspect -f '{{range .Mounts}}{{.Type}} {{if .Name}}{{.Name}}{{else}}{{.Source}}{{end}} -> {{.Destination}}{{println}}{{end}}' "$db"
+    } > "$mounts"
+    sed 's/^/  /' "$mounts"
+    ok "where the data lived is saved in $mounts (an anonymous volume listed there survives the removal below)"
+
+    out=~/backups/old-prod-$(date +%F-%H%M).sql.gz
+    docker exec "$db" sh -c 'pg_dumpall -U "${POSTGRES_USER:-postgres}"' | gzip > "$out"
+    tables=$(gzip -dc "$out" | grep -c '^CREATE TABLE' || true)
+    ok "saved $out ($(du -h "$out" | cut -f1), $tables tables). Copy it off the box: scp from your machine."
+    if [ "$tables" -eq 0 ]; then
+        warn "the dump has no tables"
+        confirm "Continue anyway (the old database really is empty)?" || die "stopped; nothing changed"
     fi
+else
+    warn "no old db container found, so nothing to dump"
+    confirm "Continue without a database dump?" || die "stopped; nothing changed"
 fi
+chmod 600 ~/backups/* 2>/dev/null || true
 
 # --- 2. old containers ---
-old=$(docker ps -aq --filter volume="$DB_VOLUME"; docker ps -aq --filter volume="$NODE_VOLUME"; docker ps -q --filter publish=80; docker ps -q --filter publish=443)
+old=$(
+    docker ps -aq --filter label=com.docker.compose.project="$PROJECT"
+    [ -n "$db" ] && echo "$db"
+    docker ps -aq --filter volume="$DB_VOLUME"
+    docker ps -aq --filter volume="$NODE_VOLUME"
+    docker ps -aq --filter volume="$STATIC_VOLUME"
+    docker ps -q --filter publish=80
+    docker ps -q --filter publish=443
+)
 projects=$(for c in $old; do docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$c"; done | sort -u | grep -v '^$' || true)
 for p in $projects; do old="$old $(docker ps -aq --filter label=com.docker.compose.project="$p")"; done
 old=$(echo "$old" | tr ' ' '\n' | grep -v '^$' | sort -u || true)
@@ -50,6 +85,7 @@ if [ -n "$old" ]; then
     say "Old containers (projects: ${projects:-none})"
     for c in $old; do docker ps -a --filter id="$c" --format '  {{.Names}}  {{.Image}}  {{.Status}}'; done
     if confirm "Stop and remove these containers? (volumes are kept)"; then
+        # shellcheck disable=SC2086  # one id per word
         docker rm -f $old >/dev/null
         ok "removed"
     else
@@ -73,21 +109,48 @@ if docker volume inspect "$DB_VOLUME" >/dev/null 2>&1; then
     ok "copied $a files"
     if confirm "Remove $DB_VOLUME so the new stack starts on an empty database?"; then
         docker volume rm "$DB_VOLUME" >/dev/null
-        ok "removed (old data stays in $OLD_DB_VOLUME)"
+        ok "removed (its files stay in $OLD_DB_VOLUME)"
+    else
+        die "$DB_VOLUME kept; the new stack can't start on the old database. Re-run when ready."
     fi
 else
     ok "$DB_VOLUME doesn't exist; the new stack will create it"
 fi
 
-# --- 4. old node_modules ---
-if docker volume inspect "$NODE_VOLUME" >/dev/null 2>&1; then
-    docker volume rm "$NODE_VOLUME" >/dev/null && ok "removed old $NODE_VOLUME"
+# --- 4. volumes the new stack must create fresh ---
+for v in "$NODE_VOLUME" "$STATIC_VOLUME"; do
+    if docker volume inspect "$v" >/dev/null 2>&1; then
+        docker volume rm "$v" >/dev/null && ok "removed $v (recreated by the new stack)"
+    fi
+done
+
+# --- 5. old networks ---
+say "Old networks"
+nets=$(
+    docker network ls -q --filter label=com.docker.compose.project="$PROJECT"
+    docker network ls -q --filter name='^crh-net$'
+    docker network ls -q --filter name="^${PROJECT}_default$"
+)
+nets=$(echo "$nets" | grep -v '^$' | sort -u || true)
+if [ -n "$nets" ]; then
+    for n in $nets; do
+        if docker network rm "$n" >/dev/null 2>&1; then ok "removed network $n"; else warn "network $n still in use; left in place"; fi
+    done
+else
+    ok "none"
 fi
 
-# --- 5. old React build output ---
+# --- 6. old React build output ---
 if [ -d client/build ]; then
     say "Old React build output: client/build/ (the new client builds to client/dist/spa)"
     if confirm "Delete client/build/?"; then rm -rf client/build && ok "deleted"; fi
+fi
+
+# --- 7. disk ---
+say "Disk"
+df -h / | tail -n 1
+if confirm "Prune unused images (the old stack's) to free disk for the new build?"; then
+    docker image prune -af | tail -n 1
 fi
 
 say "Done. Next: scripts/prod/prepare-box"

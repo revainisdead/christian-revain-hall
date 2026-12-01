@@ -1,6 +1,6 @@
 #!/bin/bash
-# Make the box ready for the stack: 2 GB swap (the Quasar build runs here on 2 GB RAM) and the
-# Docker Compose v2 plugin. Skips whatever is already in place. Safe to re-run.
+# Make the box ready for the stack: 2 GB swap (the Quasar build runs here on 2 GB RAM), the
+# Docker Compose v2 plugin, make, and a disk-space check. Skips whatever is already in place.
 #   scripts/prod/prepare-box
 
 source "$(dirname "$0")/lib"
@@ -23,6 +23,17 @@ if docker compose version >/dev/null 2>&1; then
 else
     ./docker-scripts/setup_docker
     ok "installed. If 'docker' needs sudo, log out and back in (docker group)."
+fi
+
+say "make"
+if command -v make >/dev/null; then ok "$(make --version | head -n 1)"; else sudo apt-get install -y make && ok "installed make"; fi
+
+say "Disk"
+avail_gb=$(df -BG --output=avail / | tail -n 1 | tr -dc '0-9')
+if [ "$avail_gb" -lt 6 ]; then
+    warn "only ${avail_gb} GB free; the new images need several GB. Run 'docker image prune -af' (after retire-old)."
+else
+    ok "${avail_gb} GB free"
 fi
 
 say "Done. Next: scripts/prod/env"
