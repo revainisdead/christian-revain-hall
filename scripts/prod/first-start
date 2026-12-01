@@ -1,6 +1,7 @@
 #!/bin/bash
-# First start of the new stack on the box: build, start (db, server, one-shot Quasar build, nginx),
-# migrate, then check the site answers. Later deploys are just `make deploy`.
+# First start of the new stack on the box: checks ports 80/443 are free, runs `make update`
+# (build, start, migrate), checks the client build and the site, offers a superuser.
+# Later deploys are just `make deploy` (git pull + make update).
 #   scripts/prod/first-start
 
 source "$(dirname "$0")/lib"
@@ -14,19 +15,15 @@ if [ -n "$busy" ] && ! docker compose ps -q nginx 2>/dev/null | grep -q .; then
 fi
 ok "yes"
 
-say "Build images"
-./docker-scripts/setup --skip-install --skip-db
+# Build, start on the new images, migrate: the same `make update` every later deploy runs
+# (via `make deploy`). `up -d` waits for the one-shot client build before starting nginx.
+say "Build, start, migrate (make update)"
+make --no-print-directory update
 
-say "Start (waits for the client build to finish before nginx starts)"
-make --no-print-directory refresh-client-modules
-./docker-scripts/start -d
-
-code=$(docker compose ps -a client --format '{{.ExitCode}}')
+client=$(docker compose ps -aq client)
+code=$(docker inspect -f '{{.State.ExitCode}}' "$client")
 [ "$code" = 0 ] || { docker compose logs --tail 40 client; die "client build exited $code"; }
 ok "client built into client/dist/spa"
-
-say "Migrate"
-./docker-scripts/migrate
 
 "$(dirname "$0")/check"
 
