@@ -18,6 +18,14 @@ def env_list(name, default=""):
     return [item.strip() for item in os.environ.get(name, default).split(",") if item.strip()]
 
 
+def env_bool(name, default=False):
+    """1/true/yes/on (any case) -> True; anything else set -> False; unset -> default."""
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    return value.strip().lower() in ("1", "true", "yes", "on")
+
+
 AUTH_USER_MODEL = "accounts.BpUser"
 
 BASE_DIR = Path(__file__).resolve().parent.parent  # /srv/app/server
@@ -29,7 +37,8 @@ SECRET_KEY = os.environ.get("SECRET_KEY")
 if not SECRET_KEY:
     raise ImproperlyConfigured("SECRET_KEY environment variable is not set (add it to .env).")
 
-DEBUG = os.environ.get("DEBUG", "false").lower() == "true"
+# From .env only (the compose files don't set it). Unset = off, so a missing value is safe in prod.
+DEBUG = env_bool("DEBUG")
 
 ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "localhost,127.0.0.1,crh-server-net" if DEBUG else "")
 
@@ -41,7 +50,7 @@ CSRF_TRUSTED_ORIGINS = env_list(
 
 # Username/password login (session login, register, JWT token obtain). Dev only by default;
 # real users sign in with Google.
-PASSWORD_LOGIN_ENABLED = os.environ.get("PASSWORD_LOGIN_ENABLED", str(DEBUG)).lower() == "true"
+PASSWORD_LOGIN_ENABLED = env_bool("PASSWORD_LOGIN_ENABLED", DEBUG)
 
 # Google Identity Services OAuth client ID (Google Cloud console > Credentials). Empty = Google sign-in off.
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")

@@ -3,8 +3,7 @@
 #   COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
 services:
     server:
-        environment:
-            DEBUG: 'false'
+        # DEBUG comes from .env (scripts/prod/env writes DEBUG=false), not from here.
         command: sh -c "./manage.py collectstatic --noinput && gunicorn blunderproof.wsgi:application --bind 0.0.0.0:8001"
         # Reachable only from nginx on the internal network; never published on the host.
         expose:

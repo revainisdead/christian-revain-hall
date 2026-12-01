@@ -50,7 +50,7 @@ fi
 say "Setting .env keys"
 set_key COMPOSE_FILE "$PROD_COMPOSE"
 set_key PROD 1
-set_key DEBUG false   # settings.py: only "true" turns it on
+set_key DEBUG false   # the only place DEBUG is set (compose files leave it to .env)
 set_key SECRET_KEY "$secret"
 set_key ALLOWED_HOSTS "$DOMAIN,www.$DOMAIN"
 set_key CSRF_TRUSTED_ORIGINS "https://$DOMAIN,https://www.$DOMAIN"

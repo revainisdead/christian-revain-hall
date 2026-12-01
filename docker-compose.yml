@@ -2,6 +2,13 @@
 #   dev:  docker compose up                      (auto-merges docker-compose.override.yml)
 #   prod: set COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml in the server's .env
 #         (or PROD=1 docker-scripts/<cmd> for a one-off)
+#
+# Environment variables: each one is set in exactly one place.
+#   Here (compose `environment:`): DATABASE_URL (server); POSTGRES_USER/PASSWORD/DB, PGDATA (db).
+#   .env (`env_file: .env`): everything else: SECRET_KEY, DEBUG, ALLOWED_HOSTS, CSRF_TRUSTED_ORIGINS,
+#     GOOGLE_CLIENT_ID, PASSWORD_LOGIN_ENABLED, ENABLE_SAMPLE_GAME_LOAD, LETSENCRYPT_EMAIL, PROD,
+#     plus COMPOSE_FILE and UID, which compose itself reads. See .env.example.
+#   Don't put a key in both: compose's `environment:` silently wins over .env.
 services:
     server:
         build:

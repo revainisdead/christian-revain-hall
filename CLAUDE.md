@@ -105,7 +105,7 @@ The host `client/node_modules` is a root-owned stub created by the container's a
 
 Config comes from the root `.env` (gitignored, loaded via `env_file`). `SECRET_KEY` is required; see `.env.example`.
 
-Server env vars: `SECRET_KEY` and `DATABASE_URL` are required. `DEBUG=true` in dev. `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS` are comma-separated, with dev defaults when DEBUG is on.
+Server env vars: `SECRET_KEY` and `DATABASE_URL` are required. Each variable is set in one place only: `DATABASE_URL` and `POSTGRES_*` in `docker-compose.yml`, everything else (including `DEBUG`) in `.env` (header comment in `docker-compose.yml`). `DEBUG` accepts 1/true/yes/on, and unset means off; dev `.env` sets it, `scripts/prod/env` writes `DEBUG=false`. `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS` are comma-separated, with dev defaults when DEBUG is on.
 
 ## Dependencies
 

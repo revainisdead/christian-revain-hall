@@ -9,7 +9,7 @@ PASSWORD = "a-Strong-pass-123"
 
 @pytest.fixture(autouse=True)
 def password_login_on(settings):
-    # The container sets DEBUG=true (which enables it) but CI doesn't; pin it for these tests.
+    # Dev .env sets DEBUG (which enables it) but CI doesn't; pin it for these tests.
     settings.PASSWORD_LOGIN_ENABLED = True
 
 
