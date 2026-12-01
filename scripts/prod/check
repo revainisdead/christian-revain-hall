@@ -1,0 +1,29 @@
+#!/bin/bash
+# Is the prod site up? Container states plus the front page and the API, through nginx on this box
+# (works before DNS or a real certificate: resolves the domain to 127.0.0.1, ignores cert errors).
+#   scripts/prod/check
+
+source "$(dirname "$0")/lib"
+
+say "Containers"
+docker compose ps -a --format 'table {{.Service}}\t{{.State}}\t{{.Status}}'
+
+say "HTTP"
+fail=0
+probe() {  # probe URL EXPECTED_CODES...
+    local url=$1; shift
+    local code
+    code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 10 \
+        --resolve "$DOMAIN:80:127.0.0.1" --resolve "$DOMAIN:443:127.0.0.1" "$url" || true)
+    if [[ " $* " == *" $code "* ]]; then ok "$code  $url"; else warn "$code  $url (wanted $*)"; fail=1; fi
+}
+probe "http://$DOMAIN/" 301
+probe "https://$DOMAIN/" 200
+probe "https://$DOMAIN/api/auth/config/" 200
+
+if [ "$fail" = 0 ]; then
+    ok "site is up"
+else
+    echo "  Logs: docker compose logs --tail 50 nginx server"
+    exit 1
+fi

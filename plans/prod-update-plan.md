@@ -1,0 +1,86 @@
+# Prod Update Plan
+
+Status: draft (2026-12-01). Move the prod box from the old React release to the current BlunderProof (Quasar client, `BpUser`, `chess_local`). This is a one-time migration. After it, every deploy is `make deploy`.
+
+**Every step is a script in `scripts/prod/`**, so nothing gets pasted into the instance's terminal. Each script:
+- runs from the repo on the box;
+- is safe to re-run;
+- skips what's already done;
+- asks before anything destructive.
+
+You can type the commands in an SSH session, or run them from WSL with `scripts/ssh-prod 'cd ~/blunderproof && scripts/prod/<name>'`.
+
+## Why the first time isn't just `make deploy`
+
+`make deploy` is `git pull --ff-only` + `make update` (rebuild, refresh the client `node_modules` volume, `start -d`, migrate). That's the command for every later deploy. The first time needs more:
+
+1. **The database volume name is shared with the old release.** The compose files have always named it `christian-hall_db-volume`, so the new stack would mount the old database:
+   - the old migration history (`auth.User`, `bank`, `blog`) conflicts with `BpUser` and the rewritten `chess_local` migrations;
+   - if the old volume was made by a different Postgres major version than 15.2, the db won't start at all.
+
+   The old data is test-only, so it's dumped and set aside, and the new stack starts fresh.
+2. **`master` is behind.** `develop` is 34 commits ahead of `origin/master` (last merged 2026-11-03, PR #1), and these scripts only exist on `develop` so far.
+3. **The box may still have Compose v1.** The compose files need the v2 plugin.
+4. **The Quasar build runs on the box** (one-shot `npm run build` into `client/dist/spa`). On 2 GB of RAM it needs swap.
+5. **The prod `.env` is stale** (`DEBUG=true EDITOR=vim UID=1000`). The old release read `.dockerenv`; the new one reads `.env`.
+6. **Google login needs HTTPS.** Outside DEBUG, cookies are `Secure` and Google needs an https origin.
+
+## Steps
+
+| # | Where | Run | What it does |
+|---|---|---|---|
+| 0 | your machine | (repo work, below) | `master` gets the new code and these scripts |
+| 1 | AWS console | (clicks, below) | EBS snapshot (the undo button) and security group check |
+| 2 | box | `git clone https://github.com/revainisdead/christian-revain-hall.git ~/blunderproof && cd ~/blunderproof` | Fresh checkout next to the old one; the old one stays untouched for rollback |
+| 3 | box | `scripts/prod/inventory \| tee ~/inventory.txt` | Read-only report: OS, RAM, swap, Docker/Compose versions, containers, volumes, ports 80/443, old Postgres version, old checkouts (`.env`/`.dockerenv` key names only) |
+| 4 | box | `scripts/prod/retire-old` | Dumps the old database to `~/backups/`, removes the old containers (keeps volumes), moves `christian-hall_db-volume` to `…-react`, drops the old `node_modules` volume |
+| 5 | box | `scripts/prod/prepare-box` | 2 GB swap if there's none; installs the Compose v2 plugin if missing |
+| 6 | box | `scripts/prod/env` | Backs up `.env`, then sets every prod key (below). Asks for the Google client ID and Let's Encrypt email unless they're given up front |
+| 7 | box | `scripts/prod/first-start` | Checks 80/443 are free, builds, starts (waits for the Quasar build), migrates, runs `scripts/prod/check`, offers to create a superuser |
+| 8 | GoDaddy | (clicks) | **Done (2026-12-01).** DNS: an A record for `@` → `3.132.194.70`, a CNAME for `www` → `christian-revain-hall.com.` (full table in `deploy-plan.md`, GoDaddy DNS) |
+| 9 | box | `make https` | Checks DNS and email, rehearses against staging, issues the real certificate, restarts nginx, installs the renewal cron, then runs `check` |
+| 10 | Google console | (clicks) | Add `https://christian-revain-hall.com` as an authorized JavaScript origin |
+| 11 | browser | | Sign in with Google, accept fair play, play a move, reload, and check the move is still there |
+
+From then on: merge to `master`, then run `scripts/ssh-prod 'cd ~/blunderproof && make deploy && make prod-check'`.
+
+### 0. Repo (your machine)
+- [x] The `TEST DJ CONFIG` print in `server/blunderproof/settings.py` (it includes the database password) now runs only when `DEBUG` is on, so prod logs never get it.
+- [x] `make ci` (45 tests) and `make e2e` (43 passed, 1 skipped) are green on `develop` (2026-12-01).
+- [ ] Merge `develop` → `master` and push.
+- [ ] If the repo is private, step 2 needs a GitHub token or a deploy key on the box instead of the https clone.
+
+### 1. AWS console
+- [ ] Take an EBS snapshot (EC2 → Volumes → Create snapshot).
+- [ ] Check the security group inbound rules:
+  - 22 from your IP (plus `3.16.146.0/29` for browser Instance Connect);
+  - 80 and 443 from anywhere;
+  - nothing else.
+
+### What `scripts/prod/env` sets
+
+Each key is replaced if it exists, or appended if not. Unrelated keys (`EDITOR`, ...) are kept.
+
+| Key | Value |
+|---|---|
+| `COMPOSE_FILE` | `docker-compose.yml:docker-compose.prod.yml` |
+| `PROD` | `1` |
+| `DEBUG` | `false` (only here; the compose files no longer set it) |
+| `SECRET_KEY` | generated (kept if already set) |
+| `ALLOWED_HOSTS` | `christian-revain-hall.com,www.christian-revain-hall.com` |
+| `CSRF_TRUSTED_ORIGINS` | the same two hosts, with `https://` |
+| `PASSWORD_LOGIN_ENABLED` | `false` |
+| `ENABLE_SAMPLE_GAME_LOAD` | `false` |
+| `GOOGLE_CLIENT_ID` | asked, or from the environment |
+| `LETSENCRYPT_EMAIL` | asked, or from the environment |
+| `UID` | kept, else `id -u` |
+
+If `.dockerenv` exists, the script lists the key names it has that `.env` doesn't, so you can decide whether any are still needed.
+
+## Rollback
+
+- **Before step 4:** nothing has changed; the old site is still running.
+- **After step 4:** restore the EBS snapshot from step 1, which puts back the whole disk. For a lighter rollback, the old checkout is still in place and its data is in `christian-hall_db-volume-react`.
+
+## Cleanup (once the new site has run cleanly for a while)
+- [ ] Delete the `christian-hall_db-volume-react` volume, the old checkout and `~/backups/old-prod-*`. Copy the dump off the box first if you want to keep it.

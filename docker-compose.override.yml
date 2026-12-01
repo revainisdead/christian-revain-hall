@@ -1,8 +1,7 @@
 # Development overrides. Loaded automatically by `docker compose` alongside docker-compose.yml.
 services:
     server:
-        environment:
-            DEBUG: 'true'
+        # DEBUG comes from .env (DEBUG=true in dev), not from here.
         command: ./manage.py runserver 0.0.0.0:8000
         ports:
             # local:docker
@@ -13,3 +12,6 @@ services:
             - "8007:9000"
     db:
         env_file: .env
+        ports:
+            # Dev only: random host port for local psql/GUI tools (`docker compose port db 5432`).
+            - "0:5432"

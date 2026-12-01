@@ -1,0 +1,29 @@
+#!/bin/bash
+# Install glow (terminal markdown reader) from Charm's apt repo. Safe to re-run.
+#   scripts/install-glow
+#   glow plans/prod-update-plan.md
+
+set -e
+
+if command -v glow >/dev/null 2>&1; then
+    echo "glow is already installed: $(glow --version)"
+    exit 0
+fi
+
+KEYRING=/etc/apt/keyrings/charm.gpg
+LIST=/etc/apt/sources.list.d/charm.list
+
+sudo mkdir -p /etc/apt/keyrings
+
+if [ ! -f "$KEYRING" ]; then
+    curl -fsSL https://repo.charm.sh/apt/gpg.key | sudo gpg --dearmor -o "$KEYRING"
+fi
+
+if [ ! -f "$LIST" ]; then
+    echo "deb [signed-by=$KEYRING] https://repo.charm.sh/apt/ * *" | sudo tee "$LIST" >/dev/null
+fi
+
+sudo apt-get update
+sudo apt-get install -y glow
+
+echo "Installed: $(glow --version)"

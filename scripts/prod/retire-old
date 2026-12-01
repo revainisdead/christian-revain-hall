@@ -1,0 +1,82 @@
+#!/bin/bash
+# Retire the old (React-era) release so the new stack starts on a fresh database:
+#   1. pg_dumpall the old database to ~/backups/
+#   2. stop and remove the old containers (volumes are kept)
+#   3. copy the old db volume to christian-hall_db-volume-react, then remove christian-hall_db-volume
+#   4. remove the old client node_modules volume
+# Asks before each destructive step (-y to skip the questions). Safe to re-run.
+#   scripts/prod/retire-old
+
+source "$(dirname "$0")/lib"
+[ "${1:-}" = "-y" ] && ASSUME_YES=1
+
+docker info >/dev/null 2>&1 || die "can't talk to docker (in the docker group? try 'newgrp docker')"
+
+# Re-run guard: if this checkout's own (new) stack already uses the db volume, there's nothing old left.
+for c in $(docker ps -aq --filter volume="$DB_VOLUME"); do
+    wd=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$c")
+    [ "$wd" = "$ROOT" ] && die "$DB_VOLUME already belongs to this checkout's new stack; nothing to retire."
+done
+
+# --- 1. dump ---
+if docker volume inspect "$DB_VOLUME" >/dev/null 2>&1; then
+    db=$(docker ps -aq --filter volume="$DB_VOLUME" | head -n 1)
+    if [ -n "$db" ]; then
+        say "Dump old database (container $(docker inspect -f '{{.Name}}' "$db"))"
+        docker start "$db" >/dev/null
+        for _ in $(seq 30); do docker exec "$db" pg_isready -q 2>/dev/null && break; sleep 1; done
+        mkdir -p ~/backups
+        out=~/backups/old-prod-$(date +%F-%H%M).sql.gz
+        docker exec "$db" sh -c 'pg_dumpall -U "${POSTGRES_USER:-postgres}"' | gzip > "$out"
+        [ "$(gzip -dc "$out" | wc -c)" -gt 1000 ] || die "dump looks empty: $out"
+        ok "saved $out ($(du -h "$out" | cut -f1)). Copy it off the box: scp from your machine."
+    else
+        warn "no container uses $DB_VOLUME, so no live dump. The volume copy below still keeps the files."
+    fi
+fi
+
+# --- 2. old containers ---
+old=$(docker ps -aq --filter volume="$DB_VOLUME"; docker ps -aq --filter volume="$NODE_VOLUME"; docker ps -q --filter publish=80; docker ps -q --filter publish=443)
+projects=$(for c in $old; do docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$c"; done | sort -u | grep -v '^$' || true)
+for p in $projects; do old="$old $(docker ps -aq --filter label=com.docker.compose.project="$p")"; done
+old=$(echo "$old" | tr ' ' '\n' | grep -v '^$' | sort -u || true)
+
+if [ -n "$old" ]; then
+    say "Old containers (projects: ${projects:-none})"
+    for c in $old; do docker ps -a --filter id="$c" --format '  {{.Names}}  {{.Image}}  {{.Status}}'; done
+    if confirm "Stop and remove these containers? (volumes are kept)"; then
+        docker rm -f $old >/dev/null
+        ok "removed"
+    else
+        die "stopped; nothing else changed"
+    fi
+else
+    ok "no old containers"
+fi
+
+# --- 3. move the old database aside ---
+if docker volume inspect "$DB_VOLUME" >/dev/null 2>&1; then
+    say "Move $DB_VOLUME -> $OLD_DB_VOLUME"
+    if docker volume inspect "$OLD_DB_VOLUME" >/dev/null 2>&1; then
+        die "$OLD_DB_VOLUME already exists. Check it, then remove $DB_VOLUME by hand if it's a stale copy."
+    fi
+    docker volume create "$OLD_DB_VOLUME" >/dev/null
+    docker run --rm -v "$DB_VOLUME":/from:ro -v "$OLD_DB_VOLUME":/to alpine sh -c 'cp -a /from/. /to/'
+    a=$(docker run --rm -v "$DB_VOLUME":/v:ro alpine sh -c 'find /v | wc -l')
+    b=$(docker run --rm -v "$OLD_DB_VOLUME":/v:ro alpine sh -c 'find /v | wc -l')
+    [ "$a" = "$b" ] || die "copy mismatch ($a vs $b files); $DB_VOLUME left in place"
+    ok "copied $a files"
+    if confirm "Remove $DB_VOLUME so the new stack starts on an empty database?"; then
+        docker volume rm "$DB_VOLUME" >/dev/null
+        ok "removed (old data stays in $OLD_DB_VOLUME)"
+    fi
+else
+    ok "$DB_VOLUME doesn't exist; the new stack will create it"
+fi
+
+# --- 4. old node_modules ---
+if docker volume inspect "$NODE_VOLUME" >/dev/null 2>&1; then
+    docker volume rm "$NODE_VOLUME" >/dev/null && ok "removed old $NODE_VOLUME"
+fi
+
+say "Done. Next: scripts/prod/prepare-box"

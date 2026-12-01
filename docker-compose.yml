@@ -2,6 +2,13 @@
 #   dev:  docker compose up                      (auto-merges docker-compose.override.yml)
 #   prod: set COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml in the server's .env
 #         (or PROD=1 docker-scripts/<cmd> for a one-off)
+#
+# Environment variables: each one is set in exactly one place.
+#   Here (compose `environment:`): DATABASE_URL (server); POSTGRES_USER/PASSWORD/DB, PGDATA (db).
+#   .env (`env_file: .env`): everything else: SECRET_KEY, DEBUG, ALLOWED_HOSTS, CSRF_TRUSTED_ORIGINS,
+#     GOOGLE_CLIENT_ID, PASSWORD_LOGIN_ENABLED, ENABLE_SAMPLE_GAME_LOAD, LETSENCRYPT_EMAIL, PROD,
+#     plus COMPOSE_FILE and UID, which compose itself reads. See .env.example.
+#   Don't put a key in both: compose's `environment:` silently wins over .env.
 services:
     server:
         build:
@@ -18,7 +25,7 @@ services:
             DATABASE_URL: postgres://crhall:crhall@crh-db-net/crhall
         volumes:
             - ".:/srv/app:delegated"
-            - "static-volume:/srv/app/static:z"
+            - "static-volume:/srv/app/static"
         networks:
             app_net:
                 ipv4_address: 172.32.1.1
@@ -32,8 +39,11 @@ services:
         working_dir: /srv/app/client
         volumes:
             - "./client:/srv/app/client:delegated"
-            - "/srv/app/client/node_modules" # container only volume to avoid host override
-            - "static-volume:/srv/app/static:z"
+            # Container-only node_modules (keeps the host's client/ bind mount from hiding it).
+            # Filled from the image on first use; `make dev/update/rebuild-env` delete it after a
+            # build so new npm packages show up.
+            - "client-node-modules:/srv/app/client/node_modules"
+            - "static-volume:/srv/app/static"
         networks:
             app_net:
                 ipv4_address: 172.32.1.2
@@ -55,15 +65,13 @@ services:
             POSTGRES_PASSWORD: crhall
             POSTGRES_DB: crhall
             PGDATA: /var/lib/postgresql/data/pgdata
-        ports:
-            # local:docker
-            - "0:5432"
         expose:
             - 5432
         volumes:
-            # alternate solution:
-            # "db-volume:/var/lib/postgresql/data/docker-pgdata:z"
-            - "db-volume:/var/lib/postgresql/docker/pgdata:z"
+            # Must contain PGDATA. The postgres image declares /var/lib/postgresql/data as an
+            # anonymous volume; mounting the named volume there keeps the data in db-volume,
+            # where container recreation and volume refreshes never touch it.
+            - "db-volume:/var/lib/postgresql/data"
         networks:
             app_net:
                 ipv4_address: 172.32.1.3
@@ -75,6 +83,8 @@ volumes:
         name: christian-hall_db-volume
     static-volume:
         name: christian-hall_static-volume
+    client-node-modules:
+        name: christian-hall_client-node-modules
 
 networks:
     app_net:

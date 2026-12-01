@@ -58,7 +58,8 @@ module.exports = configure(function (ctx) {
     // Full list of options: https://v2.quasar.dev/quasar-cli-vite/quasar-config-js#build
     build: {
       target: {
-        browser: [ 'es2019', 'edge88', 'firefox78', 'chrome87', 'safari13.1' ],
+        // es2020 / safari14 at minimum: chess.js uses BigInt literals (`0n`).
+        browser: [ 'es2020', 'edge88', 'firefox78', 'chrome87', 'safari14' ],
         node: 'node20'
       },
       //extendWebpack(cfg) {
@@ -76,7 +77,11 @@ module.exports = configure(function (ctx) {
 
       // publicPath: '/',
       // analyze: true,
-      // env: {},
+      env: {
+        // Start the board on the sample game (src/samples/sample-game.json), one move from mate.
+        // From the root .env; when unset it's on for `quasar dev` and off for builds (prod, CI, e2e).
+        ENABLE_SAMPLE_GAME_LOAD: process.env.ENABLE_SAMPLE_GAME_LOAD || (ctx.dev ? 'true' : 'false'),
+      },
       // rawDefine: {}
       // ignorePublicFolder: true,
       // minify: false,
@@ -109,8 +114,9 @@ module.exports = configure(function (ctx) {
       // https: true
       open: false, // *Docker: change to false* opens browser window automatically
       proxy: {
+        // Target is host only: the proxy appends the full request path (/api/...).
         '/api': {
-            target: 'http://crh-server-net:8000/api',
+            target: 'http://crh-server-net:8000',
             changeOrigin: true,
             //rewrite: (path) => path.replace(/^\/api/, "")
         },
@@ -145,6 +151,10 @@ module.exports = configure(function (ctx) {
     animations: [],
 
     // https://v2.quasar.dev/quasar-cli-vite/quasar-config-js#sourcefiles
+    // Quasar app-vite 1.x defaults the store to src/store/index (singular); ours is src/stores/.
+    sourceFiles: {
+      store: 'src/stores/index',
+    },
     // sourceFiles: {
     //   rootComponent: 'src/App.vue',
     //   router: 'src/router/index',
