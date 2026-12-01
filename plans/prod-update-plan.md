@@ -38,9 +38,9 @@ You can type the commands in an SSH session, or run them from WSL with `scripts/
 | 4 | GoDaddy | (clicks) | **Done (2026-12-01).** A record for `@` → `3.132.194.70`, CNAME for `www` → `christian-revain-hall.com.` |
 | 5 | box | `prepare-box` | 2 GB swap (**the low-memory fix** for the Quasar build), the Compose v2 plugin and `make` if missing, warns under 6 GB free |
 | 6 | box | `env` | Backs up `.env`, sets the prod keys (table below), generates `SECRET_KEY`, copies `CLIENT_ID` to `GOOGLE_CLIENT_ID`, asks for the Let's Encrypt email |
-| 7 | box | `docker-scripts/setup --skip-install --skip-db` | Builds the new images while the old site is still up, so the downtime is short |
+| 7 | box | `docker compose build --pull` | The only build: new images (with current base images) while the old site is still up, so the downtime is short |
 | 8 | box | `retire-old` | **The site goes down here.** It finds the old db container, then dumps the database to `~/backups/` (stops without a dump or with an empty one unless you confirm) and records where its data lived. Next it copies the volume holding `PGDATA` (on this box the anonymous `16016c24…`) to `christian-hall_db-volume-react`. Then it removes the old containers, `christian-hall_db-volume`, the old static and `node_modules` volumes, the old networks and `client/build/`. Last, it offers to remove the old images. It exits without changes if already done. |
-| 9 | box | `start-stack` | Checks 80/443 are free, gives the static volume to uid 1000, runs `make update` (build, start, wait for the Quasar build, migrate), checks the site, offers a superuser |
+| 9 | box | `start-stack --no-build` | Checks 80/443 are free, gives the static volume to uid 1000, starts (waits for the Quasar build) and migrates without rebuilding, checks the site, offers a superuser. On its own, `start-stack` runs `make update` (build included). |
 | 10 | box | `https` (also `make https`) | DNS check, staging rehearsal, real certificate, nginx restart, renewal cron |
 | 11 | Google console | (clicks) | Add `https://christian-revain-hall.com` as an authorized JavaScript origin |
 | 12 | browser | | Sign in with Google, accept fair play, play a move, reload, and check the move is still there |

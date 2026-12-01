@@ -25,13 +25,14 @@ step "2/6 prod .env"
 require_prod_env
 
 step "3/6 build the new images (the old site keeps running)"
-./docker-scripts/setup --skip-install --skip-db
+# The only build: --pull gets current base images now, so nothing rebuilds while the site is down.
+docker compose build --pull
 
 step "4/6 retire the old release (the site goes down here)"
 "$here/retire-old"
 
 step "5/6 start the new stack"
-"$here/start-stack"
+"$here/start-stack" --no-build
 
 step "6/6 HTTPS"
 if ! "$here/https"; then
