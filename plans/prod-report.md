@@ -99,7 +99,7 @@ Seen in the output, all harmless:
 - The certbot run created a `christian-revain-hall_default` network (certbot isn't on `crh-net`). It's only used for those one-off runs.
 
 Next:
-- [ ] Google console: add `https://christian-revain-hall.com` as an authorized JavaScript origin, then sign in and play a move (plan, steps 10–11).
+- [x] Google console: `https://christian-revain-hall.com` added as an authorized JavaScript origin (2026-12-01), next to `http://localhost:8007` for dev. Then sign in and play a move (plan, step 11). Once Google sign-in works, turn guest mode off: `GUEST_MODE_ENABLED=false` in `.env`, then `make up`.
 - [ ] Next `make deploy` (after merging `develop`) rebuilds the client image **without** Chromium. Then `post_deploy_cleanup` (or `docker image prune -f`) frees the old one. Disk is at 81% until then.
 
 ## Security group (checked 2026-12-01)

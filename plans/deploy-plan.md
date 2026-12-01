@@ -155,7 +155,7 @@ The states, pillar and configs already live in the private `saltstates` repo, so
 - [x] `docker-compose.prod.yml` is standalone (not stacked on the base, so dev's files stay as they were): `image:` with `${IMAGE_TAG}`, no builds, no code mounts, no client service. `scripts/check-compose-sync` (in the Scripts CI workflow) checks its copied settings still match the base.
 - [x] `make deploy` = `scripts/prod/deploy`: git pull, wait for that commit's images, set `IMAGE_TAG` in `.env`, pull, restart, migrate, check. Rollback: `scripts/prod/deploy --tag <12 chars>`.
 - [x] Guest mode moved to a runtime server setting (`GUEST_MODE_ENABLED`), since the client is no longer built on the box.
-- [ ] First deploy with it: make the three GHCR packages public (or `docker login ghcr.io` on the box with a read-only token), then `make deploy`.
+- [x] The three GHCR packages (`blunderproof-server`, `-db`, `-nginx`) are **public** (2026-12-01), so the box pulls without logging in. Safe: the repo is public and no secrets are in the images (`.env` stays out via `.dockerignore`).
 - [ ] Prune old image versions on GHCR now and then (or a cleanup workflow keeping the last ~10).
 
 The box no longer compiles anything: deploys take about a minute, the memory problem goes away, and the 2 GB box stays enough.
