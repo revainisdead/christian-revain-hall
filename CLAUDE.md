@@ -62,12 +62,12 @@ BlunderProof must never be usable for assistance during a live game (Chess.com, 
 
 ## Docker Compose files
 
-- `docker-compose.yml`: what all environments share (server, db, volumes, network); no `build:`, no code mounts. Never used alone.
-- `docker-compose.override.yml`: dev. Builds every image locally, bind-mounts the code into the server, adds the `client` service (Quasar dev server, `npm run dev`). `docker compose` loads it automatically.
-- `docker-compose.prod.yml`: prod. Builds nothing: `image: ghcr.io/revainisdead/blunderproof-{server,db,nginx}:${IMAGE_TAG}`, built by `.github/workflows/images.yml` on every push to `master` and tagged with the commit (first 12 characters). The nginx image contains the built client (`dist/spa`, multi-stage `Dockerfile-nginx`) and proxies `/api/` to gunicorn. No client service in prod.
+- `docker-compose.yml`: base services shared by dev (server, client, db, volumes, network). Never used alone.
+- `docker-compose.override.yml`: dev (runserver, `npm run dev`, DEBUG on). `docker compose` loads it automatically.
+- `docker-compose.prod.yml`: prod, **standalone** (not stacked on the base). Builds nothing: `image: ghcr.io/revainisdead/blunderproof-{server,db,nginx}:${IMAGE_TAG}`, built by `.github/workflows/images.yml` on every push to `master` and tagged with the commit (first 12 characters). The nginx image contains the built client (`dist/spa`, multi-stage `Dockerfile-nginx`) and proxies `/api/` to gunicorn. No client service in prod. It copies the shared settings (database, network, addresses, volume names) on purpose; `scripts/check-compose-sync` compares them (locally and in the Scripts CI workflow), so change both files together.
 - Prod deploys: `make deploy` = `scripts/prod/deploy`: git pull, wait for that commit's images on GHCR, write `IMAGE_TAG` to `.env`, pull, `up -d --remove-orphans`, migrate, check. Roll back with `scripts/prod/deploy --tag <12 chars>`.
-- Choosing an environment: on the prod server set `COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml` in `.env`. `PROD=1` / `PROD=0` on any `docker-scripts/*` command forces prod or dev (`docker_compose` in `docker-scripts/utils`).
-- Put shared settings in the base file and only differences in the overrides. Compose appends list fields like `ports`, so keep those out of the base.
+- Choosing an environment: on the prod server set `COMPOSE_FILE=docker-compose.prod.yml` in `.env` (`scripts/prod/env` does; older boxes with the stacked value get switched automatically). `PROD=1` / `PROD=0` on any `docker-scripts/*` command forces prod or dev (`docker_compose` in `docker-scripts/utils`).
+- Dev: shared settings in the base file, differences in the override. Compose appends list fields like `ports`, so keep those out of the base. Prod: its own file (see above).
 
 ## URLs and ports
 

@@ -70,7 +70,7 @@ git checkout master
 `.env` on the box (never committed):
 
 ```bash
-COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml   # plain commands = prod, no PROD=1 needed
+COMPOSE_FILE=docker-compose.prod.yml   # plain commands = prod (standalone file), no PROD=1 needed
 SECRET_KEY=<new random key, not the dev one>
 ALLOWED_HOSTS=christian-revain-hall.com,www.christian-revain-hall.com
 CSRF_TRUSTED_ORIGINS=https://christian-revain-hall.com,https://www.christian-revain-hall.com
@@ -152,7 +152,7 @@ The states, pillar and configs already live in the private `saltstates` repo, so
 ## Stage 4: Build in CI, the box only pulls (built 2026-12-01)
 
 - [x] `.github/workflows/images.yml` builds `blunderproof-server`, `blunderproof-db` and `blunderproof-nginx` (with the built client inside, multi-stage `Dockerfile-nginx`). Pushes to **GHCR** on `master`, tagged with the commit's first 12 characters and `latest`. On `develop` and PRs it only builds, to catch broken Dockerfiles early.
-- [x] Compose split: `build:` and code mounts only in the dev override; prod uses `image:` with `${IMAGE_TAG}`. Prod has no client service.
+- [x] `docker-compose.prod.yml` is standalone (not stacked on the base, so dev's files stay as they were): `image:` with `${IMAGE_TAG}`, no builds, no code mounts, no client service. `scripts/check-compose-sync` (in the Scripts CI workflow) checks its copied settings still match the base.
 - [x] `make deploy` = `scripts/prod/deploy`: git pull, wait for that commit's images, set `IMAGE_TAG` in `.env`, pull, restart, migrate, check. Rollback: `scripts/prod/deploy --tag <12 chars>`.
 - [x] Guest mode moved to a runtime server setting (`GUEST_MODE_ENABLED`), since the client is no longer built on the box.
 - [ ] First deploy with it: make the three GHCR packages public (or `docker login ghcr.io` on the box with a read-only token), then `make deploy`.

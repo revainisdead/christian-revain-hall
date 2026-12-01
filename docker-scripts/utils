@@ -201,13 +201,13 @@ get_docker_compose() {
 }
 
 # Wrapper that selects the compose files.
-#   PROD=1  force prod: docker-compose.yml + docker-compose.prod.yml
+#   PROD=1  force prod: docker-compose.prod.yml (standalone)
 #   PROD=0  force dev:  docker-compose.yml + docker-compose.override.yml
 #   unset   let docker compose decide: COMPOSE_FILE from the environment or .env if set
 #           (set it in .env on the prod server), else docker-compose.yml + docker-compose.override.yml
 docker_compose() {
     case "${PROD:-}" in
-        1) get_docker_compose -f docker-compose.yml -f docker-compose.prod.yml "$@" ;;
+        1) get_docker_compose -f docker-compose.prod.yml "$@" ;;
         0) get_docker_compose -f docker-compose.yml -f docker-compose.override.yml "$@" ;;
         *) get_docker_compose "$@" ;;
     esac

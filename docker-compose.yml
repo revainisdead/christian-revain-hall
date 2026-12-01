@@ -1,11 +1,8 @@
 # Base services shared by every environment. Not used on its own:
 #   dev:  docker compose up                      (auto-merges docker-compose.override.yml)
-#   prod: set COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml in the server's .env
-#         (or PROD=1 docker-scripts/<cmd> for a one-off)
-#
-# Images: dev builds them locally (`build:` in docker-compose.override.yml, plus the code bind
-# mounts and the client dev server). Prod pulls images GitHub Actions built
-# (.github/workflows/images.yml; `image:` in docker-compose.prod.yml), so nothing builds on the box.
+#   prod: docker-compose.prod.yml is standalone (COMPOSE_FILE=docker-compose.prod.yml in the
+#         box's .env). It copies the shared settings below; scripts/check-compose-sync keeps
+#         the copies in sync. Change both files together.
 #
 # Environment variables: each one is set in exactly one place.
 #   Here (compose `environment:`): DATABASE_URL (server); POSTGRES_USER/PASSWORD/DB, PGDATA (db).
@@ -15,6 +12,9 @@
 #   Don't put a key in both: compose's `environment:` silently wins over .env.
 services:
     server:
+        build:
+            context: .
+            dockerfile: dockerfiles/Dockerfile-server
         depends_on:
             db:
                 condition: service_healthy
@@ -25,13 +25,35 @@ services:
             # username:password@{net alias}/{db name}
             DATABASE_URL: postgres://crhall:crhall@crh-db-net/crhall
         volumes:
+            - ".:/srv/app:delegated"
             - "static-volume:/srv/app/static"
         networks:
             app_net:
                 ipv4_address: 172.32.1.1
                 aliases:
                     - crh-server-net
+    client:
+        build:
+            context: .
+            dockerfile: dockerfiles/Dockerfile-client
+        env_file: .env
+        working_dir: /srv/app/client
+        volumes:
+            - "./client:/srv/app/client:delegated"
+            # Container-only node_modules (keeps the host's client/ bind mount from hiding it).
+            # Filled from the image on first use; `make dev/update/rebuild-env` delete it after a
+            # build so new npm packages show up.
+            - "client-node-modules:/srv/app/client/node_modules"
+            - "static-volume:/srv/app/static"
+        networks:
+            app_net:
+                ipv4_address: 172.32.1.2
+                aliases:
+                    - crh-client-net
     db:
+        build:
+            context: .
+            dockerfile: dockerfiles/Dockerfile-db
         healthcheck:
             # Over TCP: on a fresh volume the image's temporary init server only listens on the
             # socket, so a socket check would report "ready" before the real server is up.
@@ -64,6 +86,8 @@ volumes:
         name: christian-hall_db-volume
     static-volume:
         name: christian-hall_static-volume
+    client-node-modules:
+        name: christian-hall_client-node-modules
 
 networks:
     app_net:

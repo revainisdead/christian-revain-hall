@@ -12,7 +12,7 @@ Everything runs in Docker; you only need Docker, `make` and git on your machine.
 | Server | Django 5.2 + Django REST Framework, python-chess for the rules, in `server/` |
 | Database | PostgreSQL |
 | Auth | Google sign-in (session cookies; JWT endpoints too). Username/password only in dev. |
-| Run | Docker Compose: `docker-compose.yml` (base) + `docker-compose.override.yml` (dev: builds locally, loaded automatically) or `docker-compose.prod.yml` (prod: prebuilt images from GHCR, via `COMPOSE_FILE` in `.env`) |
+| Run | Docker Compose: dev is `docker-compose.yml` + `docker-compose.override.yml` (builds locally, loaded automatically); prod is `docker-compose.prod.yml` on its own (prebuilt images from GHCR, via `COMPOSE_FILE` in the box's `.env`) |
 
 ## Setup
 
@@ -58,7 +58,7 @@ These run inside the running containers. GitHub Actions runs the same on every p
 
 ## Deploying
 
-The prod box builds nothing. On every push to `master`, GitHub Actions (`.github/workflows/images.yml`) builds the server, db and nginx images (the nginx one contains the built client) and pushes them to GHCR, tagged with the commit. The box runs the prod compose file (`COMPOSE_FILE` in its `.env`) and pulls those images.
+The prod box builds nothing. On every push to `master`, GitHub Actions (`.github/workflows/images.yml`) builds the server, db and nginx images (the nginx one contains the built client) and pushes them to GHCR, tagged with the commit. The box runs the standalone prod compose file (`COMPOSE_FILE=docker-compose.prod.yml` in its `.env`) and pulls those images. That file copies some settings from `docker-compose.yml`; `scripts/check-compose-sync` checks they match (CI runs it too).
 
 ```bash
 make deploy                 # on the box: git pull + wait for that commit's images + pull + restart + migrate

@@ -11,7 +11,8 @@ ELASTIC_IP=3.132.194.70
 DB_VOLUME=christian-hall_db-volume
 OLD_DB_VOLUME=christian-hall_db-volume-react
 NODE_VOLUME=christian-hall_client-node-modules
-PROD_COMPOSE=docker-compose.yml:docker-compose.prod.yml
+PROD_COMPOSE=docker-compose.prod.yml   # standalone; was docker-compose.yml:docker-compose.prod.yml
+OLD_PROD_COMPOSE=docker-compose.yml:docker-compose.prod.yml
 REGISTRY=ghcr.io/revainisdead
 IMAGES="server db nginx"   # ghcr.io/revainisdead/blunderproof-<name>, built by .github/workflows/images.yml
 
@@ -52,6 +53,11 @@ set_key() {
 # Refuse to run unless this checkout is set up as prod.
 require_prod_env() {
     [ -f .env ] || die "No .env. Run scripts/prod/env first."
+    # Boxes set up before the prod compose file became standalone: switch them over.
+    if [ "$(env_get COMPOSE_FILE)" = "$OLD_PROD_COMPOSE" ]; then
+        set_key COMPOSE_FILE "$PROD_COMPOSE" >/dev/null
+        ok "updated .env: COMPOSE_FILE=$PROD_COMPOSE (prod compose file is standalone now)"
+    fi
     [ "$(env_get COMPOSE_FILE)" = "$PROD_COMPOSE" ] \
         || die ".env COMPOSE_FILE is not '$PROD_COMPOSE'. Run scripts/prod/env first."
     if [ -n "${PROD:-}" ] && [ "${PROD}" != 1 ]; then

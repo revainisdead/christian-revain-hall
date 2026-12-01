@@ -10,7 +10,7 @@ SCRIPTS := ./docker-scripts
 export PROD
 
 # Plain `docker compose` for commands that have no script, matching docker-scripts/utils.
-COMPOSE_1 := docker compose -f docker-compose.yml -f docker-compose.prod.yml
+COMPOSE_1 := docker compose -f docker-compose.prod.yml
 COMPOSE_0 := docker compose -f docker-compose.yml -f docker-compose.override.yml
 COMPOSE   := $(or $(COMPOSE_$(PROD)),docker compose)
 

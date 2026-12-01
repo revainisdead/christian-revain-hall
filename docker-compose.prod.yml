@@ -1,24 +1,70 @@
-# Production overrides, merged on top of docker-compose.yml.
-# On the prod server put this in .env so plain commands use it:
-#   COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
+# Production, standalone: NOT stacked on docker-compose.yml. On the prod box, in .env:
+#   COMPOSE_FILE=docker-compose.prod.yml
 #
-# Prod builds nothing: GitHub Actions builds these images on every push to master
-# (.github/workflows/images.yml) and tags them with the commit (first 12 characters).
+# Prod builds nothing. GitHub Actions builds these images on every push to master
+# (.github/workflows/images.yml) and tags them with the commit (first 12 characters);
 # scripts/prod/deploy writes that tag to .env as IMAGE_TAG, then pulls and restarts.
+#
+# Shared settings are copied from docker-compose.yml on purpose (database settings, network,
+# addresses, volume names). scripts/check-compose-sync compares them, locally and in CI
+# (Scripts workflow), so the copies can't drift apart unnoticed. Change both files together.
+#
+# Environment variables: the same split as docker-compose.yml. Here: DATABASE_URL (server);
+# POSTGRES_USER/PASSWORD/DB, PGDATA (db). Everything else comes from .env.
 services:
-    # unless-stopped: come back by themselves after a reboot or a Docker restart.
     db:
         image: ghcr.io/revainisdead/blunderproof-db:${IMAGE_TAG:-latest}
+        # unless-stopped: db, server and nginx come back by themselves after a reboot.
         restart: unless-stopped
+        healthcheck:
+            # Over TCP: on a fresh volume the image's temporary init server only listens on the
+            # socket, so a socket check would report "ready" before the real server is up.
+            test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U crhall"]
+            interval: 2s
+            timeout: 5s
+            retries: 10
+        environment:
+            POSTGRES_USER: crhall
+            POSTGRES_PASSWORD: crhall
+            POSTGRES_DB: crhall
+            PGDATA: /var/lib/postgresql/data/pgdata
+        expose:
+            - 5432
+        volumes:
+            # Must contain PGDATA (see docker-compose.yml).
+            - "db-volume:/var/lib/postgresql/data"
+        networks:
+            app_net:
+                ipv4_address: 172.32.1.3
+                aliases:
+                    - crh-db-net
+
     server:
         image: ghcr.io/revainisdead/blunderproof-server:${IMAGE_TAG:-latest}
         restart: unless-stopped
-        # DEBUG comes from .env (scripts/prod/env writes DEBUG=false), not from here.
+        depends_on:
+            db:
+                condition: service_healthy
+        env_file: .env
+        working_dir: /srv/app/server
+        user: ${UID:-1000}
+        environment:
+            # username:password@{net alias}/{db name}
+            DATABASE_URL: postgres://crhall:crhall@crh-db-net/crhall
         command: sh -c "./manage.py collectstatic --noinput && gunicorn blunderproof.wsgi:application --bind 0.0.0.0:8001"
         # Reachable only from nginx on the internal network; never published on the host.
         expose:
             - 8001
-    # nginx with the built client (dist/spa) inside the image.
+        volumes:
+            # The code is in the image; only collected static files are shared (with nginx).
+            - "static-volume:/srv/app/static"
+        networks:
+            app_net:
+                ipv4_address: 172.32.1.1
+                aliases:
+                    - crh-server-net
+
+    # nginx with the built client (dist/spa) inside the image; proxies /api/ to gunicorn.
     nginx:
         image: ghcr.io/revainisdead/blunderproof-nginx:${IMAGE_TAG:-latest}
         restart: unless-stopped
@@ -39,6 +85,7 @@ services:
                 ipv4_address: 172.32.1.4
                 aliases:
                     - crh-nginx-net
+
     # Let's Encrypt client. Not started by `up` (profile); used via `make certs-issue` / `make certs-renew`.
     certbot:
         image: certbot/certbot:latest
@@ -49,7 +96,20 @@ services:
             - "certbot-www:/var/www/certbot"
 
 volumes:
+    db-volume:
+        name: christian-hall_db-volume
+    static-volume:
+        name: christian-hall_static-volume
     letsencrypt:
         name: christian-hall_letsencrypt
     certbot-www:
         name: christian-hall_certbot-www
+
+networks:
+    app_net:
+        name: crh-net
+        driver: bridge
+        ipam:
+            config:
+                - subnet: 172.32.0.0/16
+        external: ${EXTERNAL_NET:-false}
