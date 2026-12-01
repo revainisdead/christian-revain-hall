@@ -10,7 +10,7 @@ BlunderProof must never be usable for assistance during a live game (Chess.com, 
 - Analysis and hints should only apply to positions BlunderProof generates itself (training exercises, games against the tool), or to games that have finished.
 - If a requested feature could work as live outside assistance, point that out before building it.
 
-`README.md` is the short, non-technical overview; `CONTRIBUTING.md` is the developer guide (how to contribute, stack, commands, checks, deploying). Keep the technology stack out of the README.
+`README.md` is the short, non-technical overview; `DEVELOPMENT.md` is the developer guide (running in development mode, stack, commands, checks, deploying). Keep the technology stack out of the README.
 
 ## Plans
 
