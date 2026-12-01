@@ -1,12 +1,13 @@
 import { test, expect } from '@playwright/test';
 import { mockAuthApi } from './mockApi';
 
-test('the front page pitches, prices and shows a non-interactive demo board', async ({ page }) => {
+test('the front page pitches and shows a non-interactive demo board', async ({ page }) => {
   await mockAuthApi(page, { loggedIn: false });
   await page.goto('/');
 
   await expect(page.getByTestId('landing')).toContainText('See the battle before it happens.');
-  await expect(page.getByTestId('pricing')).toContainText('$5');
+  // Pricing is hidden until we sell (SHOW_PRICING in LandingPage.vue).
+  await expect(page.getByTestId('pricing')).toHaveCount(0);
 
   // Demo: 1. e4 e5 2. Qh5 Nc6 with the queen selected (checked with python-chess).
   const demo = page.getByTestId('demo-board');

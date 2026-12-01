@@ -56,8 +56,8 @@
       </div>
     </section>
 
-    <!-- Pricing -->
-    <section class="pricing q-px-lg" data-testid="pricing">
+    <!-- Pricing: hidden until payment is built and we're selling (SHOW_PRICING below). -->
+    <section v-if="SHOW_PRICING" class="pricing q-px-lg" data-testid="pricing">
       <q-card class="price-card">
         <q-card-section class="text-center">
           <div class="text-overline">Unlimited use</div>
@@ -80,6 +80,9 @@
 
 <script setup lang="ts">
 import LandingDemoBoard from 'components/LandingDemoBoard.vue';
+
+// The $5 pricing card. Off while we aren't selling yet (no payment); flip to true to show it.
+const SHOW_PRICING = false;
 
 const FEATURES = [
   {
