@@ -17,7 +17,8 @@ WORKDIR /srv/app
 
 WORKDIR /srv/app/client
 
-COPY --chown=node:node ./client/package.*json ./
+# Both by name: the old glob package.*json never matched package-lock.json (needs a dot after "package").
+COPY --chown=node:node ./client/package.json ./client/package-lock.json ./
 # npm ci: exactly what package-lock.json says (same versions as CI, e.g. @playwright/test).
 RUN npm ci
 
