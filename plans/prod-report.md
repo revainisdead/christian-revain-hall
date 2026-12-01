@@ -84,7 +84,7 @@ There's no `.dockerenv` in the checkout.
 
 | Port range | Source | Description | Verdict |
 |---|---|---|---|
-| All | home IP (`/32`) | Allow Ping | **Narrow it.** "All" opens every port and protocol to your IP, including old Postgres (32770) and Django (8004). For ping, the type should be **ICMP (Echo Request)** only. |
+| All (type: All ICMP - IPv4) | home IP (`/32`) | Allow Ping | Fine. ICMP has no ports; "All" in the port column means all ICMP types, not all ports. Could be narrowed to Echo Request (ping only), not worth it for a single IP. |
 | 80 | `0.0.0.0/0` | – | Keep: certbot's domain check and the redirect to https. Add a description (`HTTP`). |
 | 443 | `0.0.0.0/0` | HTTPS Rule | Keep: the site. |
 | 22 | home IP (`/32`) | Allow SSH | Keep. If your home IP changes, update it (EC2 → Security group → Edit → My IP). |
@@ -92,7 +92,7 @@ There's no `.dockerenv` in the checkout.
 | 4505–4506 | home IP (`/32`) | Allow Salt minions to connect | **Remove** unless this box is a Salt master again. Only your IP can reach it, so it's low risk. |
 | 8000 | `0.0.0.0/0` | Open 8000 | **Remove.** Nothing uses 8000: the old server is on 8004, and the new stack publishes only 80/443. |
 
-No IPv6 rules (the instance has no IPv6 address). Ports 8004 and 32770 are closed to the internet; only the "All" rule lets your IP reach them.
+No IPv6 rules (the instance has no IPv6 address). Ports 8004 and 32770 (the old Django and Postgres) aren't open to anyone.
 
 ## Follow-ups (after the move)
 
@@ -105,7 +105,7 @@ No IPv6 rules (the instance has no IPv6 address). Ports 8004 and 32770 are close
 - [ ] Then: a fresh EBS snapshot, and delete `blunderproof-backup1` and `backup-crh-increase-volume`
 
 By hand:
-- [ ] Security group (table above): remove 8000 and 4505–4506; change "All" from your IP to ICMP only
+- [ ] Security group (table above): remove 8000 and 4505–4506
 - [ ] Remove the old `docker-compose` v1 so nothing uses it by accident
 - [ ] Remove `CLIENT_SECRET` from `.env`
 - [ ] Plan the Ubuntu upgrade (20.04 → 22.04/24.04), or a replacement box (deploy plan, Stage 6)
