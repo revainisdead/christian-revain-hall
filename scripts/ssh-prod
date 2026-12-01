@@ -1,0 +1,25 @@
+#!/bin/bash
+# SSH into the prod box.
+#   scripts/ssh-prod                 interactive shell
+#   scripts/ssh-prod 'docker ps'     run one command
+#
+# The host is the Elastic IP, so it doesn't change when the instance is stopped and started
+# (the ec2-3-132-194-70... public DNS name is derived from that same IP).
+# Override with BP_PROD_HOST (e.g. christian-revain-hall.com) or BP_PROD_KEY.
+#
+# The key must live on the Linux filesystem (e.g. ~/.ssh), not /mnt/c: WSL can't chmod 600 there,
+# and ssh refuses keys that others can read.
+
+set -e
+
+HOST="${BP_PROD_HOST:-3.132.194.70}"
+KEY="${BP_PROD_KEY:-$HOME/.ssh/blunderproof_prod}"
+USER_NAME="${BP_PROD_USER:-ubuntu}"
+
+if [ ! -f "$KEY" ]; then
+    echo "No key at $KEY. Copy it in first:" >&2
+    echo "  cp /mnt/c/.../id_rsa ~/.ssh/blunderproof_prod && chmod 600 ~/.ssh/blunderproof_prod" >&2
+    exit 1
+fi
+
+exec ssh -i "$KEY" "$USER_NAME@$HOST" "$@"
