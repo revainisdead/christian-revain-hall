@@ -17,54 +17,15 @@ Live at **https://christian-revain-hall.com**
 | **Pieces under attack** | Your threatened pieces, most urgent first: attackers vs defenders, and what you stand to lose. |
 | **Battle board** | Play out the captures on a square and see the board once the fight is over. |
 
-## Stack
-
-| | |
-|---|---|
-| Client | Vue 3 + Quasar (Vite, TypeScript, `<script setup>`), in `client/` |
-| Server | Django 5.2 + Django REST Framework, python-chess for the rules, in `server/` |
-| Database | PostgreSQL |
-| Auth | Google sign-in (session cookies; JWT endpoints too) |
-| Run | Docker Compose: `docker-compose.yml` (base) + `docker-compose.override.yml` (dev, automatic) or `docker-compose.prod.yml` (prod, via `COMPOSE_FILE` in `.env`) |
-
-## Local development
+## Running it locally
 
 ```bash
-cp .env.example .env        # then set SECRET_KEY (see the comment in the file)
-make dev                    # build, start in the background, follow logs
-make migrate
-make seed                   # dev superuser + a demo game
-make help                   # every shortcut
+cp .env.example .env        # then set SECRET_KEY
+make dev                    # start everything
+make help                   # all shortcuts
 ```
 
-- Client (Quasar dev server): http://127.0.0.1:8007
-- API (Django): http://127.0.0.1:8008
-
-## Checks
-
-```bash
-make ci                     # Django check, migrations check, flake8, pip check, pytest, client lint
-make e2e                    # Playwright on a production build
-```
-
-GitHub Actions runs the same on every push to `develop` and `master` (`.github/workflows/`).
-
-## Deploying
-
-The prod box runs the same compose files with `COMPOSE_FILE` set in its `.env`.
-
-```bash
-make deploy                 # on the box: git pull + rebuild + restart + migrate
-make prod-check             # containers up, site and API answering
-```
-
-The one-time setup of a box is `scripts/prod/first-start`. See [plans/prod-update-plan.md](plans/prod-update-plan.md) and [plans/deploy-plan.md](plans/deploy-plan.md).
-
-## Project docs
-
-- [CLAUDE.md](CLAUDE.md): layout, conventions and commands in one place
-- [plans/](plans/): design and work plans (training tools, UI, data, backend, deploy, prod)
-- [FAIR_PLAY.md](FAIR_PLAY.md): the fair-play policy
+Then open http://127.0.0.1:8007. More in [CLAUDE.md](CLAUDE.md) and [plans/](plans/).
 
 ## Links
 
