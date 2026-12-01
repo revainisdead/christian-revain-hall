@@ -2,10 +2,9 @@
 # The whole move from the old release to the current app, in one command:
 #   1. prepare-box   swap (low-memory fix), Compose v2, make, disk check        (old site still up)
 #   2. env           prod .env: SECRET_KEY, COMPOSE_FILE, PROD=1, DEBUG=false... (old site still up)
-#   3. build         the new images, so the downtime below is short          (old site still up)
-#   4. retire-old    dump the old database, remove the old stack             (site down from here)
-#   5. start-stack   start the new stack, migrate, check                       (site back, http)
-#   6. https         Let's Encrypt certificate + renewal cron                  (site on https)
+#   3. retire-old    dump the old database, remove the old stack             (site down from here)
+#   4. start-stack   make update: the one build (--pull), start, migrate, check (site back, http)
+#   5. https         Let's Encrypt certificate + renewal cron                  (site on https)
 #
 # Every step is safe to re-run and skips what's done, so after a failure fix the cause and run
 # this again. Destructive steps (in retire-old) still ask first. Run scripts/prod/inventory
@@ -17,24 +16,20 @@ here="$(dirname "$0")"
 
 step() { printf '\n\033[1;35m######## %s\033[0m\n' "$*"; }
 
-step "1/6 prepare the box"
+step "1/5 prepare the box"
 "$here/prepare-box"
 
-step "2/6 prod .env"
+step "2/5 prod .env"
 "$here/env"
 require_prod_env
 
-step "3/6 build the new images (the old site keeps running)"
-# The only build: --pull gets current base images now, so nothing rebuilds while the site is down.
-docker compose build --pull
-
-step "4/6 retire the old release (the site goes down here)"
+step "3/5 retire the old release (the site goes down here, if it isn't already)"
 "$here/retire-old"
 
-step "5/6 start the new stack"
-"$here/start-stack" --no-build
+step "4/5 build (once, with --pull), start, migrate"
+"$here/start-stack"
 
-step "6/6 HTTPS"
+step "5/5 HTTPS"
 if ! "$here/https"; then
     warn "HTTPS isn't set up yet; the site runs, but http redirects to a self-signed certificate."
     warn "Fix what's reported above, then run: make https"

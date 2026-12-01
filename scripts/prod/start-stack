@@ -2,8 +2,7 @@
 # Start the new stack (step 5 of scripts/prod/first-start): checks ports 80/443 are free, gives
 # the static volume to the server's uid, runs `make update` (build, start, migrate), checks the
 # client build and the site, offers a superuser. Later deploys are just `make deploy`.
-#   scripts/prod/start-stack              build + start + migrate (make update)
-#   scripts/prod/start-stack --no-build   start + migrate only (first-start built already)
+#   scripts/prod/start-stack
 
 source "$(dirname "$0")/lib"
 require_prod_env
@@ -26,18 +25,8 @@ docker volume create christian-hall_static-volume >/dev/null
 docker run --rm -v christian-hall_static-volume:/v alpine chown "$uid:$uid" /v
 ok "christian-hall_static-volume -> uid $uid"
 
-if [ "${1:-}" = "--no-build" ]; then
-    # first-start already built (with --pull) while the old site was up: just start and migrate.
-    say "Start and migrate (images already built)"
-    run() {
-        make --no-print-directory refresh-client-modules \
-            && ./docker-scripts/start -d \
-            && ./docker-scripts/migrate
-    }
-else
-    say "Build, start, migrate (make update)"
-    run() { make --no-print-directory update; }
-fi
+say "Build (with --pull), start, migrate (make update)"
+run() { make --no-print-directory update; }
 if ! run; then
     docker compose logs --tail 40 client server db || true
     die "start failed (logs above)"

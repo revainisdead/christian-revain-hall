@@ -27,23 +27,22 @@ You can type the commands in an SSH session, or run them from WSL with `scripts/
 
 ## Steps
 
-**One command:** `scripts/prod/first-start` runs steps 5–10 below in order. Each step is safe to re-run and skips what's already done, so after a failure, fix the cause and run it again. The destructive parts (in `retire-old`) still ask first. Each step is also its own script, if you need to run one alone.
+**One command:** `scripts/prod/first-start` runs steps 5–9 below in order. Each step is safe to re-run and skips what's already done, so after a failure, fix the cause and run it again. The destructive parts (in `retire-old`) still ask first. Each step is also its own script, if you need to run one alone.
 
 | # | Where | Run | What it does |
 |---|---|---|---|
 | 0 | your machine | (repo work, below) | `master` gets the new code and these scripts |
 | 1 | AWS console | (clicks, below) | EBS snapshot (**done**: `blunderproof-backup1`) and security group check |
-| 2 | box | `git pull` in `~/christian-revain-hall` | **Done (2026-12-01).** The old containers bind-mount this folder, so the old site runs on the new files until step 8. |
+| 2 | box | `git pull` in `~/christian-revain-hall` | **Done (2026-12-01).** The old containers bind-mount this folder, so the old site runs on the new files until step 7. |
 | 3 | box | `scripts/prod/inventory` | **Done (2026-12-01), see `prod-report.md`.** Read-only report. |
 | 4 | GoDaddy | (clicks) | **Done (2026-12-01).** A record for `@` → `3.132.194.70`, CNAME for `www` → `christian-revain-hall.com.` |
 | 5 | box | `prepare-box` | 2 GB swap (**the low-memory fix** for the Quasar build), the Compose v2 plugin and `make` if missing, warns under 6 GB free |
 | 6 | box | `env` | Backs up `.env`, sets the prod keys (table below), generates `SECRET_KEY`, copies `CLIENT_ID` to `GOOGLE_CLIENT_ID`, asks for the Let's Encrypt email |
-| 7 | box | `docker compose build --pull` | The only build: new images (with current base images) while the old site is still up, so the downtime is short |
-| 8 | box | `retire-old` | **The site goes down here.** It finds the old db container, then dumps the database to `~/backups/` (stops without a dump or with an empty one unless you confirm) and records where its data lived. Next it copies the volume holding `PGDATA` (on this box the anonymous `16016c24…`) to `christian-hall_db-volume-react`. Then it removes the old containers, `christian-hall_db-volume`, the old static and `node_modules` volumes, the old networks and `client/build/`. Last, it offers to remove the old images. It exits without changes if already done. |
-| 9 | box | `start-stack --no-build` | Checks 80/443 are free, gives the static volume to uid 1000, starts (waits for the Quasar build) and migrates without rebuilding, checks the site, offers a superuser. On its own, `start-stack` runs `make update` (build included). |
-| 10 | box | `https` (also `make https`) | DNS check, staging rehearsal, real certificate, nginx restart, renewal cron |
-| 11 | Google console | (clicks) | Add `https://christian-revain-hall.com` as an authorized JavaScript origin |
-| 12 | browser | | Sign in with Google, accept fair play, play a move, reload, and check the move is still there |
+| 7 | box | `retire-old` | **The site goes down here.** It finds the old db container, then dumps the database to `~/backups/` (stops without a dump or with an empty one unless you confirm) and records where its data lived. Next it copies the volume holding `PGDATA` (on this box the anonymous `16016c24…`) to `christian-hall_db-volume-react`. Then it removes the old containers, `christian-hall_db-volume`, the old static and `node_modules` volumes, the old networks and `client/build/`. Last, it offers to remove the old images. It exits without changes if already done. |
+| 8 | box | `start-stack` | Checks 80/443 are free, gives the static volume to uid 1000, runs `make update`: **the one build** (`--pull`), start (waits for the Quasar build), migrate. Then checks the site and offers a superuser |
+| 9 | box | `https` (also `make https`) | DNS check, staging rehearsal, real certificate, nginx restart, renewal cron |
+| 10 | Google console | (clicks) | Add `https://christian-revain-hall.com` as an authorized JavaScript origin |
+| 11 | browser | | Sign in with Google, accept fair play, play a move, reload, and check the move is still there |
 
 From then on: merge to `master`, then run `scripts/ssh-prod 'cd ~/christian-revain-hall && make deploy && make prod-check'`.
 
