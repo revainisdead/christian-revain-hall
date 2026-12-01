@@ -32,7 +32,7 @@ You can type the commands in an SSH session, or run them from WSL with `scripts/
 | # | Where | Run | What it does |
 |---|---|---|---|
 | 0 | your machine | (repo work, below) | `master` gets the new code and these scripts |
-| 1 | AWS console | (clicks, below) | EBS snapshot (the undo button) and security group check |
+| 1 | AWS console | (clicks, below) | EBS snapshot (**done**: `blunderproof-backup1`) and security group check |
 | 2 | box | `git pull` in `~/christian-revain-hall` | **Done (2026-12-01).** The old containers bind-mount this folder, so the old site runs on the new files until step 8. |
 | 3 | box | `scripts/prod/inventory` | **Done (2026-12-01), see `prod-report.md`.** Read-only report. |
 | 4 | GoDaddy | (clicks) | **Done (2026-12-01).** A record for `@` → `3.132.194.70`, CNAME for `www` → `christian-revain-hall.com.` |
@@ -54,7 +54,7 @@ From then on: merge to `master`, then run `scripts/ssh-prod 'cd ~/christian-reva
 - [ ] If the repo is private, step 2 needs a GitHub token or a deploy key on the box instead of the https clone.
 
 ### 1. AWS console
-- [ ] Take an EBS snapshot (EC2 → Volumes → Create snapshot).
+- [x] Take an EBS snapshot (EC2 → Volumes → Create snapshot). **Done 2026-12-01:** `blunderproof-backup1`. The older `backup-crh-increase-volume` (8 GB) dates from when the volume was resized to 30 GB; delete it once the new one shows Completed.
 - [ ] Check the security group inbound rules:
   - 22 from your IP (plus `3.16.146.0/29` for browser Instance Connect);
   - 80 and 443 from anywhere;
