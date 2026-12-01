@@ -77,4 +77,3 @@ if [ -f .dockerenv ]; then
 fi
 
 say "Done. Keys now in .env: $(cut -d= -f1 .env | grep -v '^#' | tr '\n' ' ')"
-echo "Next: scripts/prod/first-start"

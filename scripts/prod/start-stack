@@ -1,0 +1,45 @@
+#!/bin/bash
+# Start the new stack (step 5 of scripts/prod/first-start): checks ports 80/443 are free, gives
+# the static volume to the server's uid, runs `make update` (build, start, migrate), checks the
+# client build and the site, offers a superuser. Later deploys are just `make deploy`.
+#   scripts/prod/start-stack
+
+source "$(dirname "$0")/lib"
+require_prod_env
+
+say "Ports 80 / 443 free?"
+busy=$(sudo ss -ltnp '( sport = :80 or sport = :443 )' | tail -n +2 || true)
+if [ -n "$busy" ] && ! docker compose ps -q nginx 2>/dev/null | grep -q .; then
+    echo "$busy"
+    die "something else holds 80/443 (old stack or a host nginx/apache). Run scripts/prod/retire-old, or stop that service."
+fi
+ok "yes"
+
+# Build, start on the new images, migrate: the same `make update` every later deploy runs
+# (via `make deploy`). `up -d` waits for the one-shot client build before starting nginx.
+# The server runs as UID (1000) and collectstatic writes into the static volume. A volume Docker
+# creates is root-owned, so create it and hand it to that uid first (no-op once it's right).
+say "Static volume owned by the server user"
+uid=$(env_get UID); uid=${uid:-1000}
+docker volume create christian-hall_static-volume >/dev/null
+docker run --rm -v christian-hall_static-volume:/v alpine chown "$uid:$uid" /v
+ok "christian-hall_static-volume -> uid $uid"
+
+say "Build, start, migrate (make update)"
+if ! make --no-print-directory update; then
+    docker compose logs --tail 40 client server db || true
+    die "make update failed (logs above)"
+fi
+
+client=$(docker compose ps -aq client)
+code=$(docker inspect -f '{{.State.ExitCode}}' "$client")
+[ "$code" = 0 ] || { docker compose logs --tail 40 client; die "client build exited $code"; }
+ok "client built into client/dist/spa"
+
+"$(dirname "$0")/check"
+
+if confirm "Create a Django superuser for /admin now?"; then
+    ./docker-scripts/manage -u
+fi
+
+say "Stack is up."

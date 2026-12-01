@@ -27,20 +27,23 @@ You can type the commands in an SSH session, or run them from WSL with `scripts/
 
 ## Steps
 
+**One command:** `scripts/prod/first-start` runs steps 5–10 below in order. Each step is safe to re-run and skips what's already done, so after a failure, fix the cause and run it again. The destructive parts (in `retire-old`) still ask first. Each step is also its own script, if you need to run one alone.
+
 | # | Where | Run | What it does |
 |---|---|---|---|
 | 0 | your machine | (repo work, below) | `master` gets the new code and these scripts |
 | 1 | AWS console | (clicks, below) | EBS snapshot (the undo button) and security group check |
-| 2 | box | `cd ~/christian-revain-hall && git checkout master && git pull` | **Done (2026-12-01).** Pulled the new code into the existing checkout. The old containers bind-mount this folder, so the old site now sees the new files until step 4 removes it. Run steps 3–7 back to back. |
-| 3 | box | `scripts/prod/inventory \| tee ~/inventory.txt` | Read-only report: OS, RAM, swap, Docker/Compose versions, containers, volumes, ports 80/443, old Postgres version, old checkouts (`.env`/`.dockerenv` key names only). **Re-run it after pulling the fixes**: it now shows the old db container's `PGDATA`, its mounts, every volume holding Postgres data, and the networks. |
-| 4 | box | `scripts/prod/retire-old` | Finds the old db container (compose labels, then volume, then port 5432), dumps it to `~/backups/` (stops if there's nothing to dump, or the dump has no tables, unless you confirm), records where its data lived, removes the old containers (keeps volumes), moves `christian-hall_db-volume` to `…-react`, removes the old `node_modules` and static volumes and the old networks, deletes `client/build/`, offers `docker image prune -af` |
-| 5 | box | `scripts/prod/prepare-box` | 2 GB swap if there's none (**the low-memory fix** for the Quasar build), the Compose v2 plugin and `make` if missing, warns under 6 GB free disk |
-| 6 | box | `scripts/prod/env` | Backs up `.env`, then sets every prod key (below). Asks for the Google client ID and Let's Encrypt email unless they're given up front |
-| 7 | box | `scripts/prod/first-start` | Checks 80/443 are free, hands the static volume to the server's uid (`collectstatic` runs as 1000), runs `make update` (build, start and wait for the Quasar build, migrate; prints logs if it fails), checks the client build exited 0, runs `scripts/prod/check`, offers to create a superuser |
-| 8 | GoDaddy | (clicks) | **Done (2026-12-01).** DNS: an A record for `@` → `3.132.194.70`, a CNAME for `www` → `christian-revain-hall.com.` (full table in `deploy-plan.md`, GoDaddy DNS) |
-| 9 | box | `make https` | Checks DNS and email, rehearses against staging, issues the real certificate, restarts nginx, installs the renewal cron, then runs `check` |
-| 10 | Google console | (clicks) | Add `https://christian-revain-hall.com` as an authorized JavaScript origin |
-| 11 | browser | | Sign in with Google, accept fair play, play a move, reload, and check the move is still there |
+| 2 | box | `git pull` in `~/christian-revain-hall` | **Done (2026-12-01).** The old containers bind-mount this folder, so the old site runs on the new files until step 8. |
+| 3 | box | `scripts/prod/inventory` | **Done (2026-12-01), see `prod-report.md`.** Read-only report. |
+| 4 | GoDaddy | (clicks) | **Done (2026-12-01).** A record for `@` → `3.132.194.70`, CNAME for `www` → `christian-revain-hall.com.` |
+| 5 | box | `prepare-box` | 2 GB swap (**the low-memory fix** for the Quasar build), the Compose v2 plugin and `make` if missing, warns under 6 GB free |
+| 6 | box | `env` | Backs up `.env`, sets the prod keys (table below), generates `SECRET_KEY`, copies `CLIENT_ID` to `GOOGLE_CLIENT_ID`, asks for the Let's Encrypt email |
+| 7 | box | `docker-scripts/setup --skip-install --skip-db` | Builds the new images while the old site is still up, so the downtime is short |
+| 8 | box | `retire-old` | **The site goes down here.** It finds the old db container, then dumps the database to `~/backups/` (stops without a dump or with an empty one unless you confirm) and records where its data lived. Next it copies the volume holding `PGDATA` (on this box the anonymous `16016c24…`) to `christian-hall_db-volume-react`. Then it removes the old containers, `christian-hall_db-volume`, the old static and `node_modules` volumes, the old networks and `client/build/`. Last, it offers to remove the old images. It exits without changes if already done. |
+| 9 | box | `start-stack` | Checks 80/443 are free, gives the static volume to uid 1000, runs `make update` (build, start, wait for the Quasar build, migrate), checks the site, offers a superuser |
+| 10 | box | `https` (also `make https`) | DNS check, staging rehearsal, real certificate, nginx restart, renewal cron |
+| 11 | Google console | (clicks) | Add `https://christian-revain-hall.com` as an authorized JavaScript origin |
+| 12 | browser | | Sign in with Google, accept fair play, play a move, reload, and check the move is still there |
 
 From then on: merge to `master`, then run `scripts/ssh-prod 'cd ~/christian-revain-hall && make deploy && make prod-check'`.
 
