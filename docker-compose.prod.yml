@@ -13,6 +13,10 @@ services:
         expose:
             - 8001
     client:
+        build:
+            args:
+                # No Playwright Chromium in prod: this image only runs `npm run build`.
+                PLAYWRIGHT: "0"
         # One-shot build: writes client/dist/spa (bind-mounted), which nginx serves.
         command: npm run build
         restart: "no"
