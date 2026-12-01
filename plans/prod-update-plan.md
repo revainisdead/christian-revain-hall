@@ -64,7 +64,8 @@ Each key is replaced if it exists, or appended if not. Unrelated keys (`EDITOR`,
 | Key | Value |
 |---|---|
 | `COMPOSE_FILE` | `docker-compose.yml:docker-compose.prod.yml` |
-| `DEBUG` | `false` |
+| `PROD` | `1` |
+| `DEBUG` | `false` (the prod compose file sets it too) |
 | `SECRET_KEY` | generated (kept if already set) |
 | `ALLOWED_HOSTS` | `christian-revain-hall.com,www.christian-revain-hall.com` |
 | `CSRF_TRUSTED_ORIGINS` | the same two hosts, with `https://` |
