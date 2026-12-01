@@ -134,9 +134,13 @@ def test_password_login_can_be_disabled(client, user, settings):
 
 def test_config(client, settings):
     settings.GOOGLE_CLIENT_ID = "abc.apps.googleusercontent.com"
+    settings.GUEST_MODE_ENABLED = True
     assert client.get(reverse("auth-config")).data == {
         "password_login": True,
         "google_client_id": "abc.apps.googleusercontent.com",
+        "guest_mode": True,
     }
+    settings.GUEST_MODE_ENABLED = False
+    assert client.get(reverse("auth-config")).data["guest_mode"] is False
     settings.GOOGLE_CLIENT_ID = ""
     assert client.get(reverse("auth-config")).data["google_client_id"] is None

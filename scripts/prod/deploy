@@ -1,0 +1,63 @@
+#!/bin/bash
+# Deploy from images GitHub Actions built (.github/workflows/images.yml); nothing builds here.
+#   1. git pull (compose files, scripts)
+#   2. wait for the images tagged with this commit (the workflow takes a few minutes after a push)
+#   3. IMAGE_TAG=<tag> in .env, pull the images, restart on them, migrate, check
+#
+#   scripts/prod/deploy                    what `make deploy` runs
+#   scripts/prod/deploy --no-pull          deploy the commit that's checked out
+#   scripts/prod/deploy --tag <12 chars>   deploy (or roll back to) another commit's images
+
+source "$(dirname "$0")/lib"
+require_prod_env
+
+pull=1 tag=
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --no-pull) pull= ;;
+        --tag) tag=${2:-}; [ -n "$tag" ] || die "--tag needs a commit (first 12 characters)"; pull=; shift ;;
+        -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+        *) die "unknown option: $1" ;;
+    esac
+    shift
+done
+
+if [ -n "$pull" ]; then
+    say "git pull"
+    git pull --ff-only
+fi
+tag=${tag:-$(git rev-parse HEAD | cut -c1-12)}
+
+say "Images for $tag"
+have_all() {
+    for i in $IMAGES; do
+        docker manifest inspect "$REGISTRY/blunderproof-$i:$tag" >/dev/null 2>&1 || return 1
+    done
+}
+waited=0
+until have_all; do
+    if [ "$waited" -eq 0 ]; then
+        echo "  not on GHCR yet; waiting for the Images workflow (GitHub -> Actions) to push them..."
+    fi
+    if [ "$waited" -ge 1200 ]; then
+        die "no images for $tag after 20 minutes. Check the Images workflow run for this commit.
+  If the packages are private, either make them public (GitHub -> your profile -> Packages ->
+  blunderproof-<name> -> Package settings -> Change visibility) or log in once on this box:
+  docker login ghcr.io -u revainisdead   (password: a token with read:packages)"
+    fi
+    sleep 20
+    waited=$((waited + 20))
+done
+ok "server, db and nginx images found"
+
+say "Pull and restart"
+set_key IMAGE_TAG "$tag"
+docker compose pull
+# --remove-orphans: drops containers of services prod no longer has (e.g. the old client build).
+docker compose up -d --remove-orphans
+
+say "Migrate"
+./docker-scripts/migrate
+
+"$(dirname "$0")/check"
+ok "deployed $tag"

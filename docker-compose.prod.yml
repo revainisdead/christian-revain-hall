@@ -1,42 +1,36 @@
 # Production overrides, merged on top of docker-compose.yml.
 # On the prod server put this in .env so plain commands use it:
 #   COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
+#
+# Prod builds nothing: GitHub Actions builds these images on every push to master
+# (.github/workflows/images.yml) and tags them with the commit (first 12 characters).
+# scripts/prod/deploy writes that tag to .env as IMAGE_TAG, then pulls and restarts.
 services:
     # unless-stopped: come back by themselves after a reboot or a Docker restart.
     db:
+        image: ghcr.io/revainisdead/blunderproof-db:${IMAGE_TAG:-latest}
         restart: unless-stopped
     server:
+        image: ghcr.io/revainisdead/blunderproof-server:${IMAGE_TAG:-latest}
         restart: unless-stopped
         # DEBUG comes from .env (scripts/prod/env writes DEBUG=false), not from here.
         command: sh -c "./manage.py collectstatic --noinput && gunicorn blunderproof.wsgi:application --bind 0.0.0.0:8001"
         # Reachable only from nginx on the internal network; never published on the host.
         expose:
             - 8001
-    client:
-        build:
-            args:
-                # No Playwright Chromium in prod: this image only runs `npm run build`.
-                PLAYWRIGHT: "0"
-        # One-shot build: writes client/dist/spa (bind-mounted), which nginx serves.
-        command: npm run build
-        restart: "no"
+    # nginx with the built client (dist/spa) inside the image.
     nginx:
+        image: ghcr.io/revainisdead/blunderproof-nginx:${IMAGE_TAG:-latest}
         restart: unless-stopped
-        build:
-            context: .
-            dockerfile: dockerfiles/Dockerfile-nginx
         command: nginx -c /etc/nginx/nginx.conf -g 'daemon off;'
         working_dir: /srv/app/nginx
         ports:
             - "80:80"
             - "443:443"
         depends_on:
-            client:
-                condition: service_completed_successfully
             server:
                 condition: service_started
         volumes:
-            - "./client/dist/spa:/usr/share/nginx/html:ro"
             - "static-volume:/srv/app/static:ro"
             - "letsencrypt:/etc/letsencrypt:ro"
             - "certbot-www:/var/www/certbot:ro"

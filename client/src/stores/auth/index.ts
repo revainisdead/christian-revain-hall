@@ -1,7 +1,6 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { api } from 'boot/axios';
-import { ENABLE_GUEST_MODE } from 'src/settings';
 
 // Guest mode lives in sessionStorage: this tab only, gone when it closes. Never on the server.
 const GUEST_KEY = 'bp-guest';
@@ -34,6 +33,7 @@ export interface User {
 export interface AuthConfig {
   password_login: boolean; // dev-only username/password login
   google_client_id: string | null; // null = Google sign-in not configured
+  guest_mode: boolean; // "Continue as guest" offered (server GUEST_MODE_ENABLED)
 }
 
 export const useAuthStore = defineStore('auth', () => {
@@ -42,14 +42,18 @@ export const useAuthStore = defineStore('auth', () => {
   const config = ref<AuthConfig | null>(null);
   const isLoggedIn = computed(() => user.value !== null);
 
-  // Guest: the board without an account (ENABLE_GUEST_MODE). The server never sees it; its API
-  // still answers 401, and the board doesn't need the API.
-  const guest = ref(ENABLE_GUEST_MODE && readFlag(GUEST_KEY));
+  // Guest: the board without an account, while the server allows it (config.guest_mode). The
+  // server never sees guests; its API still answers 401, and the board doesn't need the API.
+  const guest = ref(readFlag(GUEST_KEY));
   const guestFairPlayAccepted = ref(readFlag(GUEST_FAIR_PLAY_KEY));
-  const isGuest = computed(() => guest.value && !isLoggedIn.value);
+  const isGuest = computed(
+    () => guest.value && !isLoggedIn.value && config.value?.guest_mode === true,
+  );
+  /** A guest flag is stored for this tab (the router loads the config to confirm it's allowed). */
+  const hasGuestFlag = computed(() => guest.value);
 
   function enterGuest() {
-    if (!ENABLE_GUEST_MODE) return;
+    if (config.value?.guest_mode !== true) return;
     guest.value = true;
     writeFlag(GUEST_KEY, true);
   }
@@ -121,6 +125,7 @@ export const useAuthStore = defineStore('auth', () => {
     config,
     isLoggedIn,
     isGuest,
+    hasGuestFlag,
     guestFairPlayAccepted,
     enterGuest,
     fetchMe,

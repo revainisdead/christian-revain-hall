@@ -12,6 +12,8 @@ DB_VOLUME=christian-hall_db-volume
 OLD_DB_VOLUME=christian-hall_db-volume-react
 NODE_VOLUME=christian-hall_client-node-modules
 PROD_COMPOSE=docker-compose.yml:docker-compose.prod.yml
+REGISTRY=ghcr.io/revainisdead
+IMAGES="server db nginx"   # ghcr.io/revainisdead/blunderproof-<name>, built by .github/workflows/images.yml
 
 say()  { printf '\n\033[1;34m== %s\033[0m\n' "$*"; }
 ok()   { printf '\033[0;32m  ok:\033[0m %s\n' "$*"; }
@@ -30,6 +32,21 @@ confirm() {
 env_get() {
     [ -f .env ] || return 0
     grep -E "^$1=" .env | tail -n 1 | cut -d= -f2- || true
+}
+
+# set_key KEY VALUE: replace KEY's line, or append it.
+set_key() {
+    local tmp
+    tmp=$(mktemp)
+    K="$1" V="$2" awk -F= '
+        BEGIN { k = ENVIRON["K"]; v = ENVIRON["V"] }   # ENVIRON: values used as-is (awk -v would expand backslashes)
+        $1 == k { if (!done) print k "=" v; done = 1; next }
+        { print }
+        END { if (!done) print k "=" v }
+    ' .env > "$tmp"
+    cat "$tmp" > .env
+    rm -f "$tmp"
+    echo "  $1"
 }
 
 # Refuse to run unless this checkout is set up as prod.

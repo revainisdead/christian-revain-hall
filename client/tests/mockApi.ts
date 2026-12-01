@@ -25,7 +25,7 @@ export async function mockAuthApi(
       : route.fulfill({ status: 401, json: { detail: 'Authentication credentials were not provided.' } }),
   );
   await page.route('**/api/auth/config/', (route) =>
-    route.fulfill({ json: { password_login: true, google_client_id: googleClientId } }),
+    route.fulfill({ json: { password_login: true, google_client_id: googleClientId, guest_mode: true } }),
   );
   await page.route('**/api/auth/csrf/', (route) => route.fulfill({ status: 204 }));
   await page.route('**/api/auth/login/', async (route) => {

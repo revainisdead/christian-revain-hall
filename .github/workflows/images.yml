@@ -1,0 +1,65 @@
+name: Images
+
+# Builds the prod images (server, db, nginx with the built client). On master they're pushed to
+# GHCR, tagged with the commit (first 12 characters) and `latest`; scripts/prod/deploy on the box
+# waits for the tag matching its checkout, then pulls. On develop and PRs they're only built, to
+# catch a broken Dockerfile before it reaches master.
+#
+# No path filter on purpose: every master commit gets images, so the box can always find the tag
+# for the commit it pulled. Unchanged images build from the cache in seconds.
+
+on:
+  push:
+    branches: [master, develop]
+  pull_request:
+    branches: [master, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [server, db, nginx]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Tags
+        id: meta
+        run: |
+          name=ghcr.io/revainisdead/blunderproof-${{ matrix.image }}
+          tags="$name:${GITHUB_SHA::12}"
+          if [ "$GITHUB_REF" = refs/heads/master ]; then tags="$tags,$name:latest"; fi
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+          echo "push=$([ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/master ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        if: steps.meta.outputs.push == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build (and push on master)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: dockerfiles/Dockerfile-${{ matrix.image }}
+          push: ${{ steps.meta.outputs.push == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,scope=${{ matrix.image }},mode=max

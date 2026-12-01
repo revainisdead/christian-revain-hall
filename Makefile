@@ -39,11 +39,10 @@ rebuild-env: ## Rebuild images and restart containers on them (setup --skip-inst
 refresh-client-modules: ## Drop the client container + node_modules volume (refilled from the image on next start)
 	bash -c 'source $(SCRIPTS)/utils && refresh_client_modules'
 
-deploy: ## PROD box: pull the current branch, then make update (rebuild, restart on new images, migrate)
-	git pull --ff-only
-	$(MAKE) --no-print-directory update
+deploy: ## PROD box: git pull, wait for that commit's images (GitHub Actions), pull, restart, migrate
+	scripts/prod/deploy
 
-update: ## Pull newer base images, rebuild, restart on them, migrate. Safe while running; keeps data
+update: ## DEV: pull newer base images, rebuild, restart on them, migrate. Keeps data (prod: make deploy)
 	$(SCRIPTS)/update --skip-cleanup
 
 setup: ## First-time machine setup: installs Docker via apt/sudo, then builds

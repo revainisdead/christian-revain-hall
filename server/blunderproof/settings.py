@@ -55,6 +55,11 @@ PASSWORD_LOGIN_ENABLED = env_bool("PASSWORD_LOGIN_ENABLED", DEBUG)
 # Google Identity Services OAuth client ID (Google Cloud console > Credentials). Empty = Google sign-in off.
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
 
+# "Continue as guest" on the login page: the board without an account, kept per browser tab by the
+# client; the API still requires login. Temporary while Google sign-in is set up: on unless .env
+# says GUEST_MODE_ENABLED=false. Read at runtime by the client (auth config), so no rebuild needed.
+GUEST_MODE_ENABLED = env_bool("GUEST_MODE_ENABLED", True)
+
 # Version of FAIR_PLAY.md that users must accept. Bump it (a date) when the policy changes in a way
 # everyone has to accept again; users who accepted an older version are asked on their next visit.
 FAIR_PLAY_VERSION = "2026-11-11"

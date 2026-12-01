@@ -1,17 +1,49 @@
 # Development overrides. Loaded automatically by `docker compose` alongside docker-compose.yml.
+# Dev builds every image locally and bind-mounts the code; prod pulls prebuilt images instead.
 services:
     server:
+        build:
+            context: .
+            dockerfile: dockerfiles/Dockerfile-server
         # DEBUG comes from .env (DEBUG=true in dev), not from here.
         command: ./manage.py runserver 0.0.0.0:8000
+        volumes:
+            # The checkout over the image's code, so edits reload without a rebuild.
+            - ".:/srv/app:delegated"
         ports:
             # local:docker
             - "8008:8000"
+    # Quasar dev server (Vite, hot reload). Dev only: prod serves the built client from nginx.
     client:
+        build:
+            context: .
+            dockerfile: dockerfiles/Dockerfile-client
+        env_file: .env
+        working_dir: /srv/app/client
         command: npm run dev
+        volumes:
+            - "./client:/srv/app/client:delegated"
+            # Container-only node_modules (keeps the host's client/ bind mount from hiding it).
+            # Filled from the image on first use; `make dev/update/rebuild-env` delete it after a
+            # build so new npm packages show up.
+            - "client-node-modules:/srv/app/client/node_modules"
+            - "static-volume:/srv/app/static"
         ports:
             - "8007:9000"
+        networks:
+            app_net:
+                ipv4_address: 172.32.1.2
+                aliases:
+                    - crh-client-net
     db:
+        build:
+            context: .
+            dockerfile: dockerfiles/Dockerfile-db
         env_file: .env
         ports:
             # Dev only: random host port for local psql/GUI tools (`docker compose port db 5432`).
             - "0:5432"
+
+volumes:
+    client-node-modules:
+        name: christian-hall_client-node-modules

@@ -21,13 +21,13 @@ BlunderProof must never be usable for assistance during a live game (Chess.com, 
 - `plans/attack-map-plan.md`: move preview (arrows per direction, capture marks), attacker bubbles, and the "Pieces under attack" list (all done), plus what's next.
 - `plans/prod-risks-plan.md`: production checklist: bots and scraping, keeping AWS costs low until traffic, bot-engine CPU, common Terraform failures, by deploy stage.
 - `plans/deploy-plan.md`: run on the existing EC2 box with the docker-scripts, then HTTPS, backups, push-to-deploy, CI-built images, and Terraform (import first, replace later).
-- `plans/prod-update-plan.md`: the one-time move of the prod box from the old React release to the current app (shared db volume name, Compose v2, swap, first `make dev` + migrate), then `make deploy` from then on. `scripts/prod/first-start` runs the whole move (`prepare-box`, `env`, build, `retire-old`, `start-stack`, `https`; each is also its own script, plus `inventory`, `check`, `post_deploy_cleanup` for a few days after the move, and shared helpers in `lib`), so nothing is pasted into the box's terminal. `scripts/ssh-prod` connects from WSL.
+- `plans/prod-update-plan.md`: the one-time move of the prod box from the old React release to the current app (shared db volume name, Compose v2, swap, first `make dev` + migrate), then `make deploy` from then on. `scripts/prod/first-start` runs the whole move (`prepare-box`, `env`, `retire-old`, `start-stack` (pulls the images), `https`; each is also its own script, plus `inventory`, `check`, `post_deploy_cleanup` for a few days after the move, and shared helpers in `lib`), so nothing is pasted into the box's terminal. `scripts/ssh-prod` connects from WSL.
 - `plans/prod-report.md`: the prod box as found on 2026-12-01 (OS, memory, the old v1 containers and their public ports, volumes, `.env` keys) and follow-ups after the move.
 
 ## Layout
 
 - `client/`: Quasar app (Vite, TypeScript, `<script setup>`)
-  - `src/pages/LoginPage.vue` (`/#/login`): a dev-only username/password box (shown when the server's `PASSWORD_LOGIN_ENABLED`) and a Google sign-in box (Google Identity Services, when `GOOGLE_CLIENT_ID` is set). The page reads both from `GET /api/auth/config/`. Temporarily also **Continue as guest** (`ENABLE_GUEST_MODE`, on by default in builds until Google sign-in works in prod): the board without an account, kept in `sessionStorage` for the tab only. Guests accept fair play too (also per tab); the server never sees them and its API still answers 401.
+  - `src/pages/LoginPage.vue` (`/#/login`): a dev-only username/password box (shown when the server's `PASSWORD_LOGIN_ENABLED`) and a Google sign-in box (Google Identity Services, when `GOOGLE_CLIENT_ID` is set). The page reads both from `GET /api/auth/config/`. Temporarily also **Continue as guest** (server `GUEST_MODE_ENABLED`, on unless `.env` says false, sent as `guest_mode` in the auth config; no rebuild needed): the board without an account, kept in `sessionStorage` for the tab only. Guests accept fair play too (also per tab); the server never sees them and its API still answers 401.
   - `src/router/index.ts`: a guard sends logged-out users who open the site (`/`) to the front page (`/#/welcome`) and deeper links to `/login`. Routes are login-only unless `meta.public`.
   - `src/pages/LandingPage.vue` (`/#/welcome`, public): the front page for new visitors: pitch, a non-interactive demo board (`components/LandingDemoBoard.vue`, computed by the app's own preview and bubble code), the four tools, a $5 pricing card (hidden by `SHOW_PRICING = false` until payment is built), and the fair-play line.
   - `src/stores/auth/index.ts`: Pinia auth store (`fetchMe`, `login`, `googleLogin`, `logout`); session cookies plus CSRF.
@@ -62,9 +62,10 @@ BlunderProof must never be usable for assistance during a live game (Chess.com, 
 
 ## Docker Compose files
 
-- `docker-compose.yml`: base services shared by all environments (server, client, db, volumes, network). Never used alone.
-- `docker-compose.override.yml`: dev (runserver, `npm run dev`, DEBUG on). `docker compose` loads it automatically.
-- `docker-compose.prod.yml`: prod (gunicorn, DEBUG off, one-shot `npm run build` into `client/dist/spa`, nginx serving it and proxying `/api/` to the server).
+- `docker-compose.yml`: what all environments share (server, db, volumes, network); no `build:`, no code mounts. Never used alone.
+- `docker-compose.override.yml`: dev. Builds every image locally, bind-mounts the code into the server, adds the `client` service (Quasar dev server, `npm run dev`). `docker compose` loads it automatically.
+- `docker-compose.prod.yml`: prod. Builds nothing: `image: ghcr.io/revainisdead/blunderproof-{server,db,nginx}:${IMAGE_TAG}`, built by `.github/workflows/images.yml` on every push to `master` and tagged with the commit (first 12 characters). The nginx image contains the built client (`dist/spa`, multi-stage `Dockerfile-nginx`) and proxies `/api/` to gunicorn. No client service in prod.
+- Prod deploys: `make deploy` = `scripts/prod/deploy`: git pull, wait for that commit's images on GHCR, write `IMAGE_TAG` to `.env`, pull, `up -d --remove-orphans`, migrate, check. Roll back with `scripts/prod/deploy --tag <12 chars>`.
 - Choosing an environment: on the prod server set `COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml` in `.env`. `PROD=1` / `PROD=0` on any `docker-scripts/*` command forces prod or dev (`docker_compose` in `docker-scripts/utils`).
 - Put shared settings in the base file and only differences in the overrides. Compose appends list fields like `ports`, so keep those out of the base.
 
@@ -87,7 +88,8 @@ Normal development happens in Docker. `make help` lists shortcuts for `docker-sc
 
 ```bash
 make dev                          # build, (re)start on the new images, follow logs
-make update                       # pull + rebuild + restart on new images + migrate; safe while running, keeps data
+make update                       # DEV: pull + rebuild + restart on new images + migrate; keeps data
+make deploy                       # PROD box: git pull + wait for that commit's images + pull + restart + migrate
 make rebuild-env                  # rebuild + restart on new images (no pull, no migrate)
 make seed                         # DEV: superuser $USER / password `a` + the demo game
 make restart-client               # e.g. Vite stuck on newly created files; .env changes need `make up` instead

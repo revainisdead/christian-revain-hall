@@ -32,6 +32,7 @@ class AuthConfigView(APIView):
         return Response({
             "password_login": settings.PASSWORD_LOGIN_ENABLED,
             "google_client_id": settings.GOOGLE_CLIENT_ID or None,
+            "guest_mode": settings.GUEST_MODE_ENABLED,
         })
 
 

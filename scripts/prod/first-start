@@ -3,7 +3,7 @@
 #   1. prepare-box   swap (low-memory fix), Compose v2, make, disk check        (old site still up)
 #   2. env           prod .env: SECRET_KEY, COMPOSE_FILE, PROD=1, DEBUG=false... (old site still up)
 #   3. retire-old    dump the old database, remove the old stack             (site down from here)
-#   4. start-stack   make update: the one build (--pull), start, migrate, check (site back, http)
+#   4. start-stack   pull the images GitHub built, start, migrate, check     (site back, http)
 #   5. https         Let's Encrypt certificate + renewal cron                  (site on https)
 #
 # Every step is safe to re-run and skips what's done, so after a failure fix the cause and run
@@ -26,7 +26,7 @@ require_prod_env
 step "3/5 retire the old release (the site goes down here, if it isn't already)"
 "$here/retire-old"
 
-step "4/5 build (once, with --pull), start, migrate"
+step "4/5 pull the images, start, migrate"
 "$here/start-stack"
 
 step "5/5 HTTPS"
@@ -37,4 +37,4 @@ if ! "$here/https"; then
 fi
 
 step "Done: https://$DOMAIN is live"
-echo "  Later deploys: make deploy (git pull + rebuild + migrate), then make prod-check."
+echo "  Later deploys: merge to master, wait for the Images workflow, then make deploy."

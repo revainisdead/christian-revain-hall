@@ -40,6 +40,10 @@ export default route(function ({ store }) {
     if (!auth.checked) {
       await auth.fetchMe();
     }
+    // A guest tab: load the auth config so isGuest can confirm the server still allows guests.
+    if (auth.hasGuestFlag && !auth.isLoggedIn && !auth.config) {
+      await auth.loadConfig().catch(() => undefined);
+    }
     if (to.meta.public) {
       return to.name === 'login' && auth.isLoggedIn ? { name: 'home' } : true;
     }
