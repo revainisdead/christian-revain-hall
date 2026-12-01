@@ -81,6 +81,9 @@ module.exports = configure(function (ctx) {
         // Start the board on the sample game (src/samples/sample-game.json), one move from mate.
         // From the root .env; when unset it's on for `quasar dev` and off for builds (prod, CI, e2e).
         ENABLE_SAMPLE_GAME_LOAD: process.env.ENABLE_SAMPLE_GAME_LOAD || (ctx.dev ? 'true' : 'false'),
+        // Guest button on the login page. On unless .env says false: temporary, until Google
+        // sign-in works in prod. Then set ENABLE_GUEST_MODE=false (or change this default).
+        ENABLE_GUEST_MODE: process.env.ENABLE_GUEST_MODE || 'true',
       },
       // rawDefine: {}
       // ignorePublicFolder: true,

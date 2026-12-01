@@ -15,7 +15,17 @@
           BlunderProof
         </q-toolbar-title>
 
-        <div v-if="auth.user" class="row items-center q-gutter-x-sm">
+        <div v-if="auth.isGuest" class="row items-center q-gutter-x-sm">
+          <span data-testid="current-user">Guest</span>
+          <q-btn
+            flat
+            dense
+            icon="logout"
+            label="Leave"
+            @click="logout"
+          />
+        </div>
+        <div v-else-if="auth.user" class="row items-center q-gutter-x-sm">
           <span data-testid="current-user">{{ auth.user.username }}</span>
           <q-btn
             flat

@@ -64,6 +64,21 @@
         </q-card>
       </div>
 
+      <!-- Temporary while Google sign-in is being set up (ENABLE_GUEST_MODE). -->
+      <div v-if="ENABLE_GUEST_MODE" class="column items-center q-gutter-y-xs">
+        <q-btn
+          outline
+          color="primary"
+          icon="person_outline"
+          label="Continue as guest"
+          data-testid="guest-login"
+          @click="continueAsGuest"
+        />
+        <div class="text-caption text-grey-7">
+          Use the training board without an account. Nothing is saved.
+        </div>
+      </div>
+
       <div v-if="error" class="text-negative" role="alert">
         {{ error }}
       </div>
@@ -76,6 +91,7 @@ import { computed, nextTick, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { isAxiosError } from 'axios';
 import { useAuthStore } from 'stores/auth';
+import { ENABLE_GUEST_MODE } from 'src/settings';
 
 interface GoogleCredentialResponse {
   credential: string;
@@ -122,6 +138,12 @@ async function finish(action: () => Promise<void>) {
   } finally {
     busy.value = false;
   }
+}
+
+async function continueAsGuest() {
+  auth.enterGuest();
+  const next = typeof route.query.next === 'string' ? route.query.next : '/';
+  await router.replace(next);
 }
 
 function submitPassword() {

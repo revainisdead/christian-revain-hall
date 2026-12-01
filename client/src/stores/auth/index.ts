@@ -1,6 +1,28 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { api } from 'boot/axios';
+import { ENABLE_GUEST_MODE } from 'src/settings';
+
+// Guest mode lives in sessionStorage: this tab only, gone when it closes. Never on the server.
+const GUEST_KEY = 'bp-guest';
+const GUEST_FAIR_PLAY_KEY = 'bp-guest-fair-play';
+
+function readFlag(key: string): boolean {
+  try {
+    return sessionStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeFlag(key: string, on: boolean) {
+  try {
+    if (on) sessionStorage.setItem(key, '1');
+    else sessionStorage.removeItem(key);
+  } catch {
+    // storage blocked: guest mode then lasts until the page reloads
+  }
+}
 
 export interface User {
   id: number;
@@ -19,6 +41,25 @@ export const useAuthStore = defineStore('auth', () => {
   const checked = ref(false); // has /auth/me/ been asked this page load?
   const config = ref<AuthConfig | null>(null);
   const isLoggedIn = computed(() => user.value !== null);
+
+  // Guest: the board without an account (ENABLE_GUEST_MODE). The server never sees it; its API
+  // still answers 401, and the board doesn't need the API.
+  const guest = ref(ENABLE_GUEST_MODE && readFlag(GUEST_KEY));
+  const guestFairPlayAccepted = ref(readFlag(GUEST_FAIR_PLAY_KEY));
+  const isGuest = computed(() => guest.value && !isLoggedIn.value);
+
+  function enterGuest() {
+    if (!ENABLE_GUEST_MODE) return;
+    guest.value = true;
+    writeFlag(GUEST_KEY, true);
+  }
+
+  function leaveGuest() {
+    guest.value = false;
+    guestFairPlayAccepted.value = false;
+    writeFlag(GUEST_KEY, false);
+    writeFlag(GUEST_FAIR_PLAY_KEY, false);
+  }
 
   async function fetchMe() {
     try {
@@ -55,11 +96,20 @@ export const useAuthStore = defineStore('auth', () => {
 
   /** Record that the user read and accepted the fair-play policy. */
   async function acceptFairPlay() {
+    if (isGuest.value) {
+      guestFairPlayAccepted.value = true;
+      writeFlag(GUEST_FAIR_PLAY_KEY, true);
+      return;
+    }
     await ensureCsrf();
     user.value = (await api.post<User>('/auth/fair-play/accept/')).data;
   }
 
   async function logout() {
+    if (isGuest.value) {
+      leaveGuest();
+      return;
+    }
     await ensureCsrf();
     await api.post('/auth/logout/');
     user.value = null;
@@ -70,6 +120,9 @@ export const useAuthStore = defineStore('auth', () => {
     checked,
     config,
     isLoggedIn,
+    isGuest,
+    guestFairPlayAccepted,
+    enterGuest,
     fetchMe,
     loadConfig,
     login,
