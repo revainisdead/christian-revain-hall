@@ -16,17 +16,19 @@ while [[ $# -gt 0 ]]; do
             detach=1
             ;;
         -h|--help|?)
-            echo "Rebuild, create, run and attach all or specfic Docker services."
+            echo "Start all or specific services in the background, then follow their logs."
+            echo "Ctrl-C only stops following the logs; the containers keep running (stop them with"
+            echo "docker-scripts/stop or make stop)."
             echo
             cecho "Usage: $(basename $0) <options> [SERVICE...]" default bold
             echo
             echo "Options:"
-            echo "  -d  --detach        Detached mode: Run containers in background."
+            echo "  -d  --detach        Don't follow the logs afterwards."
             echo "  -h  --help          This help message"
             echo
             echo "Environment Variables:"
             echo "  PROD=0              Force dev compose files (default: COMPOSE_FILE, else dev)"
-            echo "  PROD=1              Force prod: docker-compose.yml + docker-compose.prod.yml"
+            echo "  PROD=1              Force prod: docker-compose.prod.yml (standalone)"
             echo
             echo "Run 'docker-compose up --help' to see more options"
             exit 0
@@ -48,15 +50,13 @@ set -- "${POSITIONAL[@]}"
 
 args=$@
 
-stop_first() {
-    $SCRIPT_BASE/stop $args
-}
-trap "stop_first" INT
-
+# Containers always run in the background. Following the logs is just a view: Ctrl-C ends the
+# view and leaves everything running. Stopping is its own, deliberate command (make stop).
 docker_compose up -d $args
 
 if [ "$detach" ]; then
-    cecho "Starting in detached mode. Use '$SCRIPT_BASE/attach <service>' to view output." blue bold
+    cecho "Started in the background. Follow logs with 'make logs'." blue bold
 else
-    docker_compose logs --tail 1000 -f $args || teardown
+    cecho "Following logs. Ctrl-C stops following; the containers keep running ('make stop' to stop them)." blue bold
+    docker_compose logs --tail 1000 -f $args || true
 fi

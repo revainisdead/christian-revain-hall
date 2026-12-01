@@ -51,7 +51,7 @@ setup: ## First-time machine setup: installs Docker via apt/sudo, then builds
 up: ## Start everything in the background (recreates containers whose image or .env changed)
 	$(SCRIPTS)/start -d
 
-start: ## Start everything and follow logs in the foreground
+start: ## Start everything, then follow logs (Ctrl-C stops following only; containers keep running)
 	$(SCRIPTS)/start
 
 stop: ## Stop all containers (they still exist and hold their volumes)
